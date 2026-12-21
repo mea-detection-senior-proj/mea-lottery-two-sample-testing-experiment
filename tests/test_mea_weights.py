@@ -7,9 +7,11 @@ import numpy as np
 
 from lott.mea_weights import (
     OFFICIAL_WEIGHT_STREAM,
+    PAPER_WEIGHT_STREAM,
     PERTURBATION_STREAM,
     WEIGHT_EPSILON,
     official_weights,
+    paper_weights,
     perturb_calibration,
 )
 
@@ -72,6 +74,57 @@ class OfficialWeightsTest(unittest.TestCase):
         self.assertFalse(np.array_equal(perturb_calibration(clean, seed=20), expected))
         with self.assertRaisesRegex(ValueError, "positive"):
             perturb_calibration(clean, seed=42, scale=0)
+
+
+class PaperWeightsTest(unittest.TestCase):
+    def test_paper_weights_follow_shared_exact_size_subsets_and_sample_variance(self):
+        x = np.arange(14.0)
+        raw = np.column_stack((x, x ** 2, (x % 4) * 3, x ** 3))
+        clean = (raw - raw.mean(axis=0)) / raw.std(axis=0)
+        displacement = np.array([0.1, -0.3, 0.2, -0.5])
+        perturbed = clean + displacement
+        by_size = {}
+        for size in (3, 8):
+            with self.subTest(size=size):
+                cases = paper_weights(clean, size, seed=91, perturbed_standardized=perturbed)
+                rng = np.random.Generator(np.random.PCG64(np.random.SeedSequence([91, PAPER_WEIGHT_STREAM, size])))
+                means = []
+                for _ in range(20):
+                    subset = sorted(rng.choice(len(clean), size, replace=False, shuffle=False))
+                    means.append(np.sum(clean[subset], axis=0) / size)
+                uncertainty = np.var(means, axis=0, ddof=1)
+                np.testing.assert_array_equal(cases["equal"].weights, np.ones(4))
+                np.testing.assert_allclose(cases["precision"].weights, 1 / uncertainty)
+                np.testing.assert_allclose(cases["sensitivity"].weights, np.abs(displacement) / uncertainty)
+                np.testing.assert_allclose(cases["sensitivity"].diagnostics["sensitivity"], np.abs(displacement))
+                for result in cases.values():
+                    self.assertIsNone(result.reason)
+                    self.assertFalse(result.weights.flags.writeable)
+                    json.dumps(result.diagnostics, allow_nan=False)
+                by_size[size] = cases["sensitivity"].weights
+        self.assertFalse(np.allclose(by_size[3], by_size[8]))
+        np.testing.assert_array_equal(
+            by_size[8], paper_weights(clean, 8, seed=91, perturbed_standardized=perturbed)["sensitivity"].weights,
+        )
+
+    def test_calibration_capacity_has_to_exceed_requested_subset_size(self):
+        clean = np.arange(32.0).reshape(8, 4)
+        for size in (8, 9):
+            cases = paper_weights(clean, size, seed=1, perturbed_standardized=clean + 1)
+            self.assertIsNone(cases["equal"].reason)
+            for scheme in ("precision", "sensitivity"):
+                self.assertIsNone(cases[scheme].weights)
+                self.assertIn("capacity > window size", cases[scheme].reason)
+
+    def test_degenerate_variance_or_sensitivity_is_reported_without_equal_fallback(self):
+        clean = np.arange(40.0).reshape(10, 4)
+        insensitive = paper_weights(clean, 5, seed=1, perturbed_standardized=clean + [1, 2, 0, 4])
+        self.assertIsNone(insensitive["precision"].reason)
+        self.assertIn("near-zero sensitivity", insensitive["sensitivity"].reason)
+        clean[:, 2] = 0
+        degenerate = paper_weights(clean, 5, seed=1, perturbed_standardized=clean + 1)
+        self.assertIn("near-zero uncertainty variance", degenerate["precision"].reason)
+        self.assertIsNone(degenerate["sensitivity"].weights)
 
 
 if __name__ == "__main__":
