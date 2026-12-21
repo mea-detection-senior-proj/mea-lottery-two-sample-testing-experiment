@@ -26,7 +26,11 @@ from .mea_statistics import (
     MEAN_OF_SQUARES, MEAN_OF_SUMS, SQUARED_MEANS, ScorePool,
     pooled_components, pooled_decision,
 )
-from .mea_weights import OFFICIAL_METHODS, PAPER_METHODS, official_weights, paper_weights, perturb_calibration
+from .mea_threshold import FIXED_REJECTION_RULE, QUANTILE_METHOD, fit_threshold
+from .mea_weights import (
+    OFFICIAL_METHODS, OFFICIAL_WEIGHT_STREAM, PAPER_METHODS, PAPER_WEIGHT_STREAM,
+    PERTURBATION_STREAM, official_weights, paper_weights, perturb_calibration,
+)
 
 
 REFERENCE_PROTOCOL = "lottery-mea-reference-only-v1"
@@ -36,7 +40,6 @@ INITIAL_SIZES = (200, 500)
 INITIAL_FRACTIONS = (0.0, 0.05, 0.10)
 POOLED = "pooled-permutation"
 FIXED = "fixed-benign-percentile"
-WEIGHT_SCHEMES = ("equal", "precision", "sensitivity")
 
 
 @dataclass(frozen=True)
@@ -75,7 +78,7 @@ class Experiment:
     alpha: float = 0.05
     minimum_one: bool = False
     methods: tuple[str, ...] = tuple(VARIANTS)
-    decisions: tuple[str, ...] = (POOLED,)
+    decisions: tuple[str, ...] = (POOLED, FIXED)
 
     def __post_init__(self):
         for name in ("seeds", "sizes", "fractions", "methods", "decisions"):
@@ -253,6 +256,38 @@ def calibration_weights(fitted, calibration, paper_std, config, seed, diagnostic
     return by_size
 
 
+def freeze_thresholds(hold_pool, weights_by_size, config, seed, diagnostics):
+    """Calibrate each viable statistic on common benign holdout draws by size."""
+    frozen = {}
+    calibration = diagnostics.setdefault("fixed_calibration", {})
+    for size, weights in weights_by_size.items():
+        details = calibration[str(size)] = {"methods": {}}
+        if size > len(hold_pool):
+            details["reason"] = f"Fixed threshold needs {size} distinct holdout rows; have {len(hold_pool)}"
+            continue
+        draws = sample_subsets(len(hold_pool), size, config.calibration_draws, stream(seed, 2, size))
+        stats = hold_pool.components(draws)
+        details["holdout_draw_positions_sha256"] = digest_array(draws)
+        for name, (coefficients, reason) in weights.items():
+            if reason is not None:
+                continue
+            try:
+                threshold = fit_threshold(stats.statistic(VARIANTS[name].formula, coefficients),
+                                          alpha=config.alpha)
+            except UnsupportedDetector as exc:
+                details["methods"][name] = {"reason": str(exc)}
+                continue
+            frozen[size, name] = threshold
+            details["methods"][name] = {
+                "threshold": threshold.threshold,
+                "calibration_exceedance": threshold.calibration_exceedance,
+                "draw_count": threshold.draw_count,
+                "quantile_method": QUANTILE_METHOD,
+                "rejection_rule": FIXED_REJECTION_RULE,
+            }
+    return frozen
+
+
 def evaluate_seed(embeddings, split, cells, config, seed):
     """Fit strictly on benign reference partitions before scoring test rows."""
     started = perf_counter()
@@ -261,12 +296,13 @@ def evaluate_seed(embeddings, split, cells, config, seed):
     scores = []
     availability = []
     invalid = None
+    fixed_thresholds = {}
     try:
         calibration = embeddings[split.calibration]
         fitted = ReferenceDetector.fit(embeddings[split.train], calibration)
         diagnostics.update(fitted.diagnostics)
         if len(split.holdout) == 0:
-            raise UnsupportedDetector("pooled permutation requires benign reference holdout rows")
+            raise UnsupportedDetector("calibrated decisions require benign reference holdout rows")
         n_calibration = len(calibration)
         std = np.asarray(fitted.diagnostics["calibration_std"])
         paper_std = std * np.sqrt(n_calibration / (n_calibration - 1))
@@ -274,6 +310,8 @@ def evaluate_seed(embeddings, split, cells, config, seed):
         diagnostics.update({"paper_calibration_std": paper_std.tolist(), "paper_standardization_ddof": 1})
         hold_pool = ScorePool(fitted.score(embeddings[split.holdout]), paper_scale=paper_scale)
         weights_by_size = calibration_weights(fitted, calibration, paper_std, config, seed, diagnostics)
+        if FIXED in config.decisions:
+            fixed_thresholds = freeze_thresholds(hold_pool, weights_by_size, config, seed, diagnostics)
     except UnsupportedDetector as exc:
         invalid = str(exc)
         diagnostics.update(exc.diagnostics)
@@ -294,30 +332,41 @@ def evaluate_seed(embeddings, split, cells, config, seed):
         runnable = {}
         for method in config.methods:
             weights, weight_reason = (None, None) if invalid else weights_by_size[cell.size][method]
-            reason = cell.reason or invalid or weight_reason
-            identity = {**cell_metadata(seed, cell), "method": method, "decision": POOLED}
-            availability.append({**identity, "supported": reason is None, "reason": reason})
-            if reason is None:
-                runnable[method] = (identity, weights)
+            method_reason = cell.reason or invalid or weight_reason
+            for decision in config.decisions:
+                reason = method_reason
+                threshold = fixed_thresholds.get((cell.size, method))
+                if reason is None and decision == FIXED and threshold is None:
+                    details = diagnostics["fixed_calibration"][str(cell.size)]
+                    reason = details.get("reason") or details["methods"][method]["reason"]
+                identity = {**cell_metadata(seed, cell), "method": method, "decision": decision}
+                availability.append({**identity, "supported": reason is None, "reason": reason})
+                if reason is None:
+                    runnable[method, decision] = (identity, weights, threshold)
         if not runnable:
             continue
+        use_pooled = any(decision == POOLED for _, decision in runnable)
         for ordinal, indices in enumerate(cell.windows):
             observed_pool = ScorePool(
                 test_scores[np.searchsorted(test_indices, indices)],
                 paper_scale=paper_scale,
             )
-            observed, null = pooled_components(
-                hold_pool, observed_pool,
-                rng=stream(seed, 1, cell.size, ordinal),
-                n_permutations=config.permutations,
-            )
-            for method, (identity, weights) in runnable.items():
-                variant = VARIANTS[method]
-                result = pooled_decision(
-                    observed.statistic(variant.formula, weights),
-                    null.statistic(variant.formula, weights),
-                    paper=variant.paper, alpha=config.alpha,
+            if use_pooled:
+                observed, null = pooled_components(
+                    hold_pool, observed_pool,
+                    rng=stream(seed, 1, cell.size, ordinal),
+                    n_permutations=config.permutations,
                 )
+            else:
+                observed = observed_pool.components()
+            for (method, decision), (identity, weights, threshold) in runnable.items():
+                variant = VARIANTS[method]
+                statistic = observed.statistic(variant.formula, weights)
+                if decision == POOLED:
+                    result = pooled_decision(statistic, null.statistic(variant.formula, weights),
+                                             paper=variant.paper, alpha=config.alpha)
+                else:
+                    result = threshold.decide(statistic)
                 scores.append({**identity, "window_id": ordinal, **result})
     timing["decision_seconds"] = perf_counter() - evaluation_started
     timing["total_seconds"] = perf_counter() - started
@@ -381,7 +430,16 @@ def run_experiment(rows, embeddings, input_identity, config, output, *, plans=No
             "reference_split": f"[seed, {SEED_REFERENCE_SPLIT}]",
             "new_test_draws": f"[seed, {SEED_WINDOWS}, size, attack_count]",
             "pooled_permutation": "[seed, 1, size, window_id] shared across conditions",
+            "fixed_calibration": "[seed, 2, size] shared across methods",
+            "official_weights": f"[seed, {OFFICIAL_WEIGHT_STREAM}, rdr_index]",
+            "paper_weights": f"[seed, {PAPER_WEIGHT_STREAM}, size]",
+            "perturbation": f"[seed, {PERTURBATION_STREAM}] shared across weighting formulations",
             "engine": "PCG64 with NumPy SeedSequence",
+        },
+        "decision_rules": {
+            "official_pooled": "strict p < alpha with plus-one Monte Carlo p-value",
+            "paper_pooled": "strict above ascending rank ceil((1-alpha)*(B+1)) including observed",
+            FIXED: f"{QUANTILE_METHOD} empirical quantile at 1-alpha; {FIXED_REJECTION_RULE}",
         },
         "draw_policy": "distinct rows within a window; dependent finite-pool resampling across windows",
         "source_independence": "available group identifiers do not establish user or campaign independence",
@@ -448,7 +506,8 @@ def main():
         embeddings, input_identity = encode_embeddings(
             rows, model_path=options.encoder, revision=options.revision
         )
-    config = (Experiment(protocol=SMOKE_PROTOCOL, seeds=(1,), test_draws=3, permutations=39)
+    config = (Experiment(protocol=SMOKE_PROTOCOL, seeds=(1,), test_draws=3, permutations=39,
+                         calibration_draws=39)
               if options.smoke else Experiment())
     run_experiment(rows, embeddings, input_identity, config, options.output)
 

@@ -10,7 +10,7 @@ import unittest
 import numpy as np
 import torch
 
-from lott.mea import Experiment, reference_plan, run_experiment
+from lott.mea import FIXED, POOLED, Experiment, reference_plan, run_experiment
 from lott.mea_data import TrafficRow
 
 
@@ -98,6 +98,39 @@ class ExperimentTest(unittest.TestCase):
         self.assertEqual(read_scores(output), [])
         self.assertTrue(all(not cell["supported"] and cell["reason"] for cell in rates))
         self.assertTrue(any("bandwidth" in cell["reason"] for cell in rates))
+
+    def test_fixed_thresholds_freeze_before_any_heldout_scoring(self):
+        config = replace(self.config, seeds=(1,), sizes=(5,), calibration_draws=19)
+        split, _ = reference_plan(self.rows, config)[1]
+        changed = self.features.copy()
+        changed[np.r_[split.benign_test, split.attack_test]] *= -1
+        original, _ = self.run_fixture("original", config=config)
+        modified, _ = self.run_fixture("modified", features=changed, config=config)
+        before = json.loads((original / "seed_1" / "detector.json").read_text())
+        after = json.loads((modified / "seed_1" / "detector.json").read_text())
+        self.assertEqual(before["fixed_calibration"], after["fixed_calibration"])
+        self.assertNotEqual(read_scores(original), read_scores(modified))
+        pooled = {}
+        for score in read_scores(original):
+            key = tuple(score[name] for name in ("method", "condition", "window_id"))
+            if score["decision"] == POOLED:
+                pooled[key] = score["statistic"]
+                self.assertNotEqual(score["p_value"], "")
+            else:
+                self.assertEqual(score["p_value"], "")
+                self.assertEqual(pooled[key], score["statistic"])
+                expected = before["fixed_calibration"]["5"]["methods"][score["method"]]["threshold"]
+                self.assertEqual(float(score["threshold"]), expected)
+
+    def test_holdout_capacity_does_not_disable_pooled_permutation(self):
+        config = replace(self.config, seeds=(1,), sizes=(20,), reference_fractions=(.40, .55, .05))
+        _, rates = self.run_fixture("small_holdout", config=config)
+        for item in rates:
+            if item["decision"] == FIXED:
+                self.assertFalse(item["supported"])
+                self.assertIn("distinct holdout rows", item["reason"])
+            else:
+                self.assertTrue(item["supported"], item["reason"])
 
 
 if __name__ == "__main__":
