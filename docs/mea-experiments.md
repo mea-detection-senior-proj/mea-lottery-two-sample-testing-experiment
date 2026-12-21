@@ -48,3 +48,44 @@ The reference-only run completed all 252 method, seed, and condition cells and e
 At 500 queries and 10% attacker traffic, official sensitivity weighting with pooled permutation averaged 99.0% TPR and 9.0% measured FPR, with two seeds meeting the joint target. Its equal-weight control averaged 43.3% TPR and 16.7% measured FPR. Under the paper-aligned statistic, pooled sensitivity weighting averaged 80.7% TPR and 2.0% measured FPR, with two passing seeds. The corresponding fixed-threshold method averaged 82.2% TPR and 3.7% measured FPR, with one passing seed. Across the full grid, 18 attacker-containing cells met the joint target at the seed level.
 
 [Cell rates](results/lottery-mea/phase-1a/cells.csv) · [Minimum effective windows](results/lottery-mea/phase-1a/minimum_windows.csv) · [Measured FPR](results/lottery-mea/phase-1a/measured_fpr.png) · [Measured TPR](results/lottery-mea/phase-1a/measured_tpr.png)
+
+## Reproduce the paired MMD study
+
+```sh
+python -m lott.mea_matched \
+  --benign ../mmd-llm-mea-detection/data/model_leeching/normal/queries.jsonl \
+  --attack ../mmd-llm-mea-detection/data/model_leeching/attacker/queries.jsonl \
+  --comparator ../mmd-llm-mea-detection/artifacts/model_leeching_calibration_80_20_b_rerun_v1 \
+  --replay-source ../mmd-llm-mea-detection \
+  --output .scratch/lottery-mea/runs/phase-1b
+```
+
+This run reuses the exact Calibration B test partition, test-window indices, and frozen embedding bank. LOTTERY fits its own benign reference partitions. The archived RBF MMD uses a benign-training bandwidth, and Deep Kernel MMD learns from both development pools. The baselines use their original separate resampled calibration, including their own reference batches. LOTTERY uses its independently partitioned reference holdout. The report presents measured FPR with TPR and preserves the baseline procedure identities.
+
+If comparator verification fails, run a fresh common benchmark from the sibling MEA checkout. Use the original Calibration B `config.json` as the template. It specifies a fresh protocol and the agreed 200/500 grid. Use a new output and cache directory. The command below has been checked in dry-run mode. Remove `--dry-run` to prepare the new lock and rerun both baselines, then pass the new run directory to `--comparator`.
+
+```sh
+python -m mea_detection run \
+  --config artifacts/model_leeching_calibration_80_20_b_rerun_v1/config.json \
+  --device cpu \
+  --output ../lottery-two-sample-testing-paper/.scratch/lottery-mea/runs/new-comparator \
+  --cache-dir ../lottery-two-sample-testing-paper/.scratch/lottery-mea/runs/new-comparator-cache \
+  --dry-run
+```
+
+## Phase 1B result
+
+The paired run verified 50,400 LOTTERY decisions and 7,200 archived MMD decisions. The archive replay used the saved checkpoints and reproduced 144 representative calibration and test scores on CPU with a maximum absolute difference of 2.56e-16. The paired output contains 100,800 LOTTERY-to-baseline comparisons, all linked to the exact test-window membership. The LOTTERY run took 58.6 seconds on CPU after the archive checks. The historical MMD timing includes training and scoring on its recorded CUDA environment.
+
+At 500 queries and 10% attacker traffic, the paired comparison produced the following three-seed means. No method and decision rule met both targets at a common evaluated window size across all three seeds.
+
+| Method and decision | TPR | Measured FPR | Seeds meeting both targets |
+| --- | ---: | ---: | ---: |
+| RBF MMD, archived fixed threshold | 93.8% | 27.3% | 0/3 |
+| Deep Kernel MMD, archived fixed threshold | 100.0% | 17.5% | 1/3 |
+| Official sensitivity-weighted LOTTERY, pooled | 99.2% | 9.0% | 2/3 |
+| Paper-aligned sensitivity-weighted LOTTERY, pooled | 80.0% | 2.3% | 1/3 |
+
+These are paired descriptive results on development-exposed traffic. Each method is shown at its own measured FPR. Several LOTTERY variants fit without attacker examples, while the Deep Kernel baseline uses both development labels. The results quantify that comparison on the shared windows and leave independent confirmation to a new dataset or evaluation protocol.
+
+[Cell rates](results/lottery-mea/phase-1b/cells.csv) · [Paired differences](results/lottery-mea/phase-1b/paired_overall.csv) · [Minimum effective windows](results/lottery-mea/phase-1b/minimum_windows.csv) · [Measured FPR](results/lottery-mea/phase-1b/measured_fpr.png) · [Measured TPR](results/lottery-mea/phase-1b/measured_tpr.png)
