@@ -14,8 +14,19 @@ from time import perf_counter
 import numpy as np
 import torch
 
-from .mea_data import draw_windows, encode_embeddings, load_locked_embeddings, load_rows, split_reference
-from .mea_detector import OFFICIAL_UNWEIGHTED, ReferenceDetector, UnsupportedDetector, permutation_decision
+from .mea_data import (
+    SEED_REFERENCE_SPLIT, SEED_WINDOWS, draw_windows, encode_embeddings,
+    load_locked_embeddings, load_rows, split_reference,
+)
+from .mea_detector import (
+    KNN_K, LOF_K, OFFICIAL_UNWEIGHTED, RDR_NAMES, SCALE_FLOOR,
+    ReferenceDetector, UnsupportedDetector, sample_subsets,
+)
+from .mea_statistics import (
+    MEAN_OF_SQUARES, MEAN_OF_SUMS, SQUARED_MEANS, ScorePool,
+    pooled_components, pooled_decision,
+)
+from .mea_weights import OFFICIAL_METHODS, official_weights, perturb_calibration
 
 
 REFERENCE_PROTOCOL = "lottery-mea-reference-only-v1"
@@ -24,6 +35,28 @@ INITIAL_SEEDS = (1, 20, 42)
 INITIAL_SIZES = (200, 500)
 INITIAL_FRACTIONS = (0.0, 0.05, 0.10)
 POOLED = "pooled-permutation"
+FIXED = "fixed-benign-percentile"
+WEIGHT_SCHEMES = ("equal", "precision", "sensitivity")
+
+
+@dataclass(frozen=True)
+class Variant:
+    name: str
+    formula: str
+    weighting: str
+    upstream: str
+    paper: bool = False
+
+
+VARIANTS = {
+    variant.name: variant
+    for variant in (
+        Variant(OFFICIAL_UNWEIGHTED, MEAN_OF_SUMS, "equal", "LoTT"),
+        *(Variant(name, MEAN_OF_SQUARES, key, "LoTTWithSelection")
+          for key, name in OFFICIAL_METHODS.items()),
+        Variant("paper-lottery-equal", SQUARED_MEANS, "equal", "Sections 4.3–5", True),
+    )
+}
 
 
 @dataclass(frozen=True)
@@ -35,11 +68,16 @@ class Experiment:
     reference_fractions: tuple[float, ...] = (0.4, 0.1, 0.5)
     test_draws: int = 200
     permutations: int = 500
+    calibration_draws: int = 500
+    weight_resamples: int = 20
+    perturbation_scale: float = 0.01
     alpha: float = 0.05
     minimum_one: bool = False
+    methods: tuple[str, ...] = tuple(VARIANTS)
+    decisions: tuple[str, ...] = (POOLED,)
 
     def __post_init__(self):
-        for name in ("seeds", "sizes", "fractions"):
+        for name in ("seeds", "sizes", "fractions", "methods", "decisions"):
             values = getattr(self, name)
             if not values or len(values) != len(set(values)):
                 raise ValueError(f"{name} must be nonempty and unique")
@@ -49,8 +87,14 @@ class Experiment:
             raise ValueError("window sizes must be positive integers")
         if 0 not in self.fractions or any(not 0 <= ratio <= 1 for ratio in self.fractions):
             raise ValueError("fractions must include benign windows and lie in [0, 1]")
-        if self.test_draws < 1 or self.permutations < 1 or not 0 < self.alpha < 1:
-            raise ValueError("invalid test draws, permutations, or alpha")
+        if not set(self.methods) <= VARIANTS.keys() or not set(self.decisions) <= {POOLED, FIXED}:
+            raise ValueError("unknown detector or decision identity")
+        if min(self.test_draws, self.permutations, self.calibration_draws) < 1:
+            raise ValueError("draw counts must be positive")
+        if not 0 < self.alpha < 1 or self.weight_resamples < 2:
+            raise ValueError("invalid alpha or weight resample count")
+        if not np.isfinite(self.perturbation_scale) or self.perturbation_scale <= 0:
+            raise ValueError("perturbation scale must be positive and finite")
 
 
 def digest_array(values):
@@ -104,20 +148,113 @@ def cell_metadata(seed, cell):
     }
 
 
+def audit_plan(rows, split, cells, config):
+    """Check that planned windows use the declared held-out pools and exact counts."""
+    labels = np.asarray([row.label for row in rows])
+    parts = {}
+    for name in ("train", "calibration", "holdout", "benign_test", "attack_test"):
+        indices = np.asarray(getattr(split, name))
+        if indices.ndim != 1 or indices.dtype.kind not in "iu":
+            raise ValueError(f"{name} must contain integer traffic-row positions")
+        label = "attack" if name == "attack_test" else "benign"
+        if (indices < 0).any() or (indices >= len(rows)).any() or (labels[indices] != label).any():
+            raise ValueError(f"{name} contains out-of-bounds or incorrectly labeled rows")
+        parts[name] = indices
+    pooled = np.concatenate(tuple(parts.values()))
+    if len(np.unique(pooled)) != len(pooled):
+        raise ValueError("traffic rows overlap across split purposes")
+
+    eligible = np.zeros(len(rows), dtype=bool)
+    eligible[split.benign_test] = True
+    eligible[split.attack_test] = True
+    is_attack = labels == "attack"
+    for cell in cells:
+        if cell.windows is None:
+            if not cell.reason:
+                raise ValueError("an unsupported cell must record its reason")
+            continue
+        indices = np.asarray(cell.windows)
+        if (indices.shape != (config.test_draws, cell.size) or indices.dtype.kind not in "iu"
+                or (indices < 0).any() or (indices >= len(rows)).any()
+                or not eligible[indices].all() or cell.reason):
+            raise ValueError("test window draws do not match the declared held-out design")
+        if (np.diff(np.sort(indices, axis=-1), axis=-1) == 0).any():
+            raise ValueError("test window contains duplicate traffic rows")
+        if not np.all(is_attack[indices].sum(axis=-1) == cell.attack_count):
+            raise ValueError("test window attacker count disagrees with its condition")
+
+    return {
+        "train_rows": len(split.train),
+        "train_minimum": LOF_K + 1,
+        "calibration_rows": len(split.calibration),
+        "calibration_minimum": 2,
+        "holdout_rows": len(split.holdout),
+        "benign_test_rows": len(split.benign_test),
+        "attack_test_rows": len(split.attack_test),
+        "sizes": {
+            str(size): {
+                "paper_weight_capacity": len(split.calibration) > size,
+                "fixed_threshold_capacity": len(split.holdout) >= size,
+                "pooled_permutation_capacity": len(split.holdout) > 0,
+            }
+            for size in config.sizes
+        },
+    }
+
+
+def calibration_weights(fitted, calibration, config, seed, diagnostics):
+    """Fit official weights once. The same values serve every window size."""
+    weight_info = {}
+    if any(VARIANTS[name].formula == MEAN_OF_SQUARES for name in config.methods):
+        raw = fitted.raw_scores(calibration)
+        perturbed_raw = None
+        if any(VARIANTS[name].weighting == "sensitivity" for name in config.methods):
+            perturbed = perturb_calibration(calibration, seed=seed, scale=config.perturbation_scale)
+            try:
+                perturbed_raw = fitted.raw_scores(perturbed)
+            except UnsupportedDetector as exc:
+                diagnostics["perturbation_error"] = str(exc)
+        weight_info = official_weights(
+            raw, seed=seed, resamples=config.weight_resamples, perturbed_raw=perturbed_raw,
+            perturbation_scale=config.perturbation_scale,
+        )
+    by_size = {}
+    for size in config.sizes:
+        by_size[size] = {}
+        for name in config.methods:
+            method = VARIANTS[name]
+            if method.formula == MEAN_OF_SQUARES:
+                result = weight_info[method.weighting]
+                by_size[size][name] = (result.weights, result.reason)
+                diagnostics["methods"].setdefault(name, result.diagnostics)
+            else:
+                weights = np.ones(len(RDR_NAMES), dtype=float)
+                by_size[size][name] = (None if method.formula == MEAN_OF_SUMS else weights, None)
+                diagnostics["methods"].setdefault(name, {"weights": weights.tolist()})
+    return by_size
+
+
 def evaluate_seed(embeddings, split, cells, config, seed):
     """Fit strictly on benign reference partitions before scoring test rows."""
     started = perf_counter()
     timing = {}
-    diagnostics = {"method": OFFICIAL_UNWEIGHTED}
+    diagnostics = {"methods": {}}
     scores = []
     availability = []
     invalid = None
     try:
-        fitted = ReferenceDetector.fit(embeddings[split.train], embeddings[split.calibration])
+        calibration = embeddings[split.calibration]
+        fitted = ReferenceDetector.fit(embeddings[split.train], calibration)
         diagnostics.update(fitted.diagnostics)
         if len(split.holdout) == 0:
             raise UnsupportedDetector("pooled permutation requires benign reference holdout rows")
-        hold_scores = fitted.score(embeddings[split.holdout])
+        n_calibration = len(calibration)
+        std = np.asarray(fitted.diagnostics["calibration_std"])
+        paper_std = std * np.sqrt(n_calibration / (n_calibration - 1))
+        paper_scale = (std + SCALE_FLOOR) / paper_std
+        diagnostics.update({"paper_calibration_std": paper_std.tolist(), "paper_standardization_ddof": 1})
+        hold_pool = ScorePool(fitted.score(embeddings[split.holdout]), paper_scale=paper_scale)
+        weights_by_size = calibration_weights(fitted, calibration, config, seed, diagnostics)
     except UnsupportedDetector as exc:
         invalid = str(exc)
         diagnostics.update(exc.diagnostics)
@@ -135,26 +272,40 @@ def evaluate_seed(embeddings, split, cells, config, seed):
     timing["test_score_seconds"] = perf_counter() - started - timing["fit_and_holdout_seconds"]
     evaluation_started = perf_counter()
     for cell in cells:
-        identity = {**cell_metadata(seed, cell), "method": OFFICIAL_UNWEIGHTED, "decision": POOLED}
-        reason = cell.reason or invalid
-        availability.append({**identity, "supported": reason is None, "reason": reason})
-        if reason is not None:
+        runnable = {}
+        for method in config.methods:
+            weights, weight_reason = (None, None) if invalid else weights_by_size[cell.size][method]
+            reason = cell.reason or invalid or weight_reason
+            identity = {**cell_metadata(seed, cell), "method": method, "decision": POOLED}
+            availability.append({**identity, "supported": reason is None, "reason": reason})
+            if reason is None:
+                runnable[method] = (identity, weights)
+        if not runnable:
             continue
         for ordinal, indices in enumerate(cell.windows):
-            result = permutation_decision(
-                hold_scores,
+            observed_pool = ScorePool(
                 test_scores[np.searchsorted(test_indices, indices)],
+                paper_scale=paper_scale,
+            )
+            observed, null = pooled_components(
+                hold_pool, observed_pool,
                 rng=stream(seed, 1, cell.size, cell.attack_count, ordinal),
                 n_permutations=config.permutations,
-                alpha=config.alpha,
             )
-            scores.append({**identity, "window_id": ordinal, **result})
+            for method, (identity, weights) in runnable.items():
+                variant = VARIANTS[method]
+                result = pooled_decision(
+                    observed.statistic(variant.formula, weights),
+                    null.statistic(variant.formula, weights),
+                    paper=variant.paper, alpha=config.alpha,
+                )
+                scores.append({**identity, "window_id": ordinal, **result})
     timing["decision_seconds"] = perf_counter() - evaluation_started
     timing["total_seconds"] = perf_counter() - started
     return scores, availability, diagnostics, timing
 
 
-def per_seed_rates(scores, availability, *, alpha=0.05):
+def per_seed_rates(scores, availability):
     buckets = {}
     for score in scores:
         key = tuple(score[name] for name in ("seed", "window_size", "condition", "method", "decision"))
@@ -172,7 +323,7 @@ def per_seed_rates(scores, availability, *, alpha=0.05):
         rate = sum(flags) / len(flags) if flags else None
         fpr = benign_rates.get(key)
         tpr = rate if cell["attack_count"] else None
-        passed = tpr >= 0.90 and fpr <= alpha if tpr is not None and fpr is not None else None
+        passed = tpr >= 0.90 and fpr <= 0.05 if tpr is not None and fpr is not None else None
         rates.append({**cell, "draws": len(flags), "rejects": sum(flags), "fpr": fpr,
                       "tpr": tpr, "passed_target": passed})
     return rates
@@ -187,6 +338,8 @@ def run_experiment(rows, embeddings, input_identity, config, output, *, plans=No
     plans = reference_plan(rows, config) if plans is None else plans
     if set(plans) != set(config.seeds):
         raise ValueError("plan seeds differ from resolved settings")
+    preflight = {str(seed): audit_plan(rows, split, cells, config)
+                 for seed, (split, cells) in plans.items()}
     output = Path(output)
     output.mkdir(parents=True, exist_ok=False)
     version_sources = {p.name: sha256(p.read_bytes()).hexdigest()
@@ -200,10 +353,21 @@ def run_experiment(rows, embeddings, input_identity, config, output, *, plans=No
         "runtime": {"python": platform.python_version(), "numpy": np.__version__,
                     "torch": torch.__version__, "torch_threads": torch.get_num_threads(),
                     "platform": platform.platform(), "source_sha256": version_sources},
-        "random_streams": {"pooled_permutation": "PCG64 with SeedSequence([seed, 1, size, attack_count, window_id])"},
+        "methods": [asdict(VARIANTS[name]) for name in config.methods],
+        "rdr_geometry": {"families": list(RDR_NAMES), "landmarks": 0, "knn_k": KNN_K, "lof_k": LOF_K,
+                         "bandwidth": "median pairwise Euclidean distance including diagonal",
+                         "covariance_regularizer": 1e-6, "minimum_scale": SCALE_FLOOR},
+        "random_streams": {
+            "group_split": "[seed]",
+            "reference_split": f"[seed, {SEED_REFERENCE_SPLIT}]",
+            "new_test_draws": f"[seed, {SEED_WINDOWS}, size, attack_count]",
+            "pooled_permutation": "[seed, 1, size, attack_count, window_id]",
+            "engine": "PCG64 with NumPy SeedSequence",
+        },
         "draw_policy": "distinct rows within a window; dependent finite-pool resampling across windows",
         "source_independence": "available group identifiers do not establish user or campaign independence",
     }
+    write_json(output / "preflight.json", preflight)
     for seed, (split, cells) in plans.items():
         seed_dir = output / f"seed_{seed}"
         seed_dir.mkdir()
@@ -231,7 +395,7 @@ def run_experiment(rows, embeddings, input_identity, config, output, *, plans=No
         availability.extend(seed_availability)
         timing[str(seed)] = elapsed
         write_json(output / f"seed_{seed}" / "detector.json", diagnostics)
-    rates = per_seed_rates(scores, availability, alpha=config.alpha)
+    rates = per_seed_rates(scores, availability)
     for filename, records in (("scores.csv", scores), ("availability.csv", availability),
                               ("per_seed.csv", rates)):
         write_csv(output / filename, [{**record, "protocol": config.protocol} for record in records],
