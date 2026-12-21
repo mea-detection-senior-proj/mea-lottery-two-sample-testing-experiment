@@ -47,7 +47,7 @@ The reference-only run completed all 252 method, seed, and condition cells and e
 
 At 500 queries and 10% attacker traffic, official sensitivity weighting with pooled permutation averaged 99.0% TPR and 9.0% measured FPR, with two seeds meeting the joint target. Its equal-weight control averaged 43.3% TPR and 16.7% measured FPR. Under the paper-aligned statistic, pooled sensitivity weighting averaged 80.7% TPR and 2.0% measured FPR, with two passing seeds. The corresponding fixed-threshold method averaged 82.2% TPR and 3.7% measured FPR, with one passing seed. Across the full grid, 18 attacker-containing cells met the joint target at the seed level.
 
-[Cell rates](results/lottery-mea/phase-1a/cells.csv) · [Minimum effective windows](results/lottery-mea/phase-1a/minimum_windows.csv) · [Measured FPR](results/lottery-mea/phase-1a/measured_fpr.png) · [Measured TPR](results/lottery-mea/phase-1a/measured_tpr.png)
+[Cell rates](results/lottery-mea/phase-1a/cells.csv) · [Per-seed rates](results/lottery-mea/phase-1a/per_seed.csv) · [Minimum effective windows](results/lottery-mea/phase-1a/minimum_windows.csv) · [Measured FPR](results/lottery-mea/phase-1a/measured_fpr.png) · [Measured TPR](results/lottery-mea/phase-1a/measured_tpr.png)
 
 ## Reproduce the paired MMD study
 
@@ -88,7 +88,7 @@ At 500 queries and 10% attacker traffic, the paired comparison produced the foll
 
 These are paired descriptive results on development-exposed traffic. Each method is shown at its own measured FPR. Several LOTTERY variants fit without attacker examples, while the Deep Kernel baseline uses both development labels. The results quantify that comparison on the shared windows and leave independent confirmation to a new dataset or evaluation protocol.
 
-[Cell rates](results/lottery-mea/phase-1b/cells.csv) · [Paired differences](results/lottery-mea/phase-1b/paired_overall.csv) · [Minimum effective windows](results/lottery-mea/phase-1b/minimum_windows.csv) · [Measured FPR](results/lottery-mea/phase-1b/measured_fpr.png) · [Measured TPR](results/lottery-mea/phase-1b/measured_tpr.png)
+[Cell rates](results/lottery-mea/phase-1b/cells.csv) · [Paired differences](results/lottery-mea/phase-1b/paired_overall.csv) · [Per-seed paired differences](results/lottery-mea/phase-1b/paired_per_seed.csv) · [Minimum effective windows](results/lottery-mea/phase-1b/minimum_windows.csv) · [Measured FPR](results/lottery-mea/phase-1b/measured_fpr.png) · [Measured TPR](results/lottery-mea/phase-1b/measured_tpr.png)
 
 ## Reproduce the expanded reference-only study
 
@@ -103,3 +103,17 @@ python -m lott.mea \
 The expanded study uses windows of 20, 50, 100, 200, 500, and 1,500 queries with requested attacker fractions of 0%, 1%, 5%, 10%, 25%, and 100%. It adds a one-attacker window when that count is distinct from every exact nominal condition. The audit lists nonrepresentable fractions and duplicate one-attacker conditions with a reason. At 20 queries, one attacker is already the exact 5% condition. At 50 queries, the separate one-attacker condition realizes 2%.
 
 The retained 40:10:50 split provided 798, 791, and 787 benign calibration rows for seeds 1, 20, and 42. Paper-aligned precision and sensitivity weighting require more calibration rows than the window size. Those methods are unavailable at 1,500 queries. Paper-aligned equal weights and the official variants remain eligible. The independent seed workers use the same sampling streams and preserve the output order of a serial run. Omit `--workers` for serial evaluation. The reports for this protocol contain LOTTERY results on its own windows.
+
+## Phase 2 result
+
+The expanded run emitted 285,600 decisions across 1,428 supported cells. The remaining 336 cells comprise 168 unrepresentable fractions, 84 duplicate one-attacker cells, and 84 paper weighting cells that exceeded calibration capacity. Ten method, decision rule, and attacker-condition combinations met the joint target at a common window size on all three seeds.
+
+| Paper-aligned equal weights | Decision rule | Smallest common window | Mean TPR | Mean measured FPR |
+| --- | --- | ---: | ---: | ---: |
+| 100% attacker traffic | Fixed threshold | 20 | 100.0% | 3.5% |
+| 25% attacker traffic | Fixed threshold | 100 | 98.3% | 3.3% |
+| 10% attacker traffic | Pooled permutation | 1,500 | 100.0% | 1.3% |
+
+No method and decision rule met both targets across all three seeds at 1% or 5%, or for any distinct one-attacker condition. The minimum-window table records the smallest supported window that passed in each seed and across all seeds. These are measured results on the tested grid and finite pools.
+
+[Cell rates](results/lottery-mea/phase-2/cells.csv) · [Per-seed rates and availability](results/lottery-mea/phase-2/per_seed.csv) · [Minimum effective windows](results/lottery-mea/phase-2/minimum_windows.csv) · [Measured FPR](results/lottery-mea/phase-2/measured_fpr.png) · [Measured TPR](results/lottery-mea/phase-2/measured_tpr.png)

@@ -1,0 +1,337 @@
+protocol,method,decision,condition,seed,status,minimum_window_size,comparable_sizes,unavailable_sizes
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,fixed-benign-percentile,0.01,1,not_reached,,"100, 200, 500, 1500","20, 50"
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,fixed-benign-percentile,0.01,20,not_reached,,"100, 200, 500, 1500","20, 50"
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,fixed-benign-percentile,0.01,42,not_reached,,"100, 200, 500, 1500","20, 50"
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,fixed-benign-percentile,0.01,all,not_reached,,"100, 200, 500, 1500","20, 50"
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,fixed-benign-percentile,0.05,1,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,fixed-benign-percentile,0.05,20,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,fixed-benign-percentile,0.05,42,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,fixed-benign-percentile,0.05,all,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,fixed-benign-percentile,0.1,1,not_reached,,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,fixed-benign-percentile,0.1,20,not_reached,,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,fixed-benign-percentile,0.1,42,not_reached,,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,fixed-benign-percentile,0.1,all,not_reached,,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,fixed-benign-percentile,0.25,1,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,fixed-benign-percentile,0.25,20,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,fixed-benign-percentile,0.25,42,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,fixed-benign-percentile,0.25,all,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,fixed-benign-percentile,1,1,not_reached,,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,fixed-benign-percentile,1,20,not_reached,,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,fixed-benign-percentile,1,42,not_reached,,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,fixed-benign-percentile,1,all,not_reached,,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,fixed-benign-percentile,minimum-one,1,not_reached,,"50, 200, 500, 1500","20, 100"
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,fixed-benign-percentile,minimum-one,20,not_reached,,"50, 200, 500, 1500","20, 100"
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,fixed-benign-percentile,minimum-one,42,not_reached,,"50, 200, 500, 1500","20, 100"
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,fixed-benign-percentile,minimum-one,all,not_reached,,"50, 200, 500, 1500","20, 100"
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,pooled-permutation,0.01,1,not_reached,,"100, 200, 500, 1500","20, 50"
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,pooled-permutation,0.01,20,not_reached,,"100, 200, 500, 1500","20, 50"
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,pooled-permutation,0.01,42,not_reached,,"100, 200, 500, 1500","20, 50"
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,pooled-permutation,0.01,all,not_reached,,"100, 200, 500, 1500","20, 50"
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,pooled-permutation,0.05,1,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,pooled-permutation,0.05,20,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,pooled-permutation,0.05,42,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,pooled-permutation,0.05,all,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,pooled-permutation,0.1,1,not_reached,,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,pooled-permutation,0.1,20,not_reached,,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,pooled-permutation,0.1,42,not_reached,,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,pooled-permutation,0.1,all,not_reached,,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,pooled-permutation,0.25,1,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,pooled-permutation,0.25,20,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,pooled-permutation,0.25,42,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,pooled-permutation,0.25,all,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,pooled-permutation,1,1,not_reached,,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,pooled-permutation,1,20,not_reached,,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,pooled-permutation,1,42,not_reached,,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,pooled-permutation,1,all,not_reached,,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,pooled-permutation,minimum-one,1,not_reached,,"50, 200, 500, 1500","20, 100"
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,pooled-permutation,minimum-one,20,not_reached,,"50, 200, 500, 1500","20, 100"
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,pooled-permutation,minimum-one,42,not_reached,,"50, 200, 500, 1500","20, 100"
+lottery-mea-expanded-reference-only-v1,official-lott-unweighted,pooled-permutation,minimum-one,all,not_reached,,"50, 200, 500, 1500","20, 100"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,fixed-benign-percentile,0.01,1,not_reached,,"100, 200, 500, 1500","20, 50"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,fixed-benign-percentile,0.01,20,not_reached,,"100, 200, 500, 1500","20, 50"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,fixed-benign-percentile,0.01,42,not_reached,,"100, 200, 500, 1500","20, 50"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,fixed-benign-percentile,0.01,all,not_reached,,"100, 200, 500, 1500","20, 50"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,fixed-benign-percentile,0.05,1,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,fixed-benign-percentile,0.05,20,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,fixed-benign-percentile,0.05,42,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,fixed-benign-percentile,0.05,all,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,fixed-benign-percentile,0.1,1,not_reached,,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,fixed-benign-percentile,0.1,20,reached,1500,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,fixed-benign-percentile,0.1,42,not_reached,,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,fixed-benign-percentile,0.1,all,not_reached,,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,fixed-benign-percentile,0.25,1,reached,1500,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,fixed-benign-percentile,0.25,20,reached,1500,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,fixed-benign-percentile,0.25,42,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,fixed-benign-percentile,0.25,all,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,fixed-benign-percentile,1,1,reached,50,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,fixed-benign-percentile,1,20,reached,50,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,fixed-benign-percentile,1,42,not_reached,,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,fixed-benign-percentile,1,all,not_reached,,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,fixed-benign-percentile,minimum-one,1,not_reached,,"50, 200, 500, 1500","20, 100"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,fixed-benign-percentile,minimum-one,20,not_reached,,"50, 200, 500, 1500","20, 100"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,fixed-benign-percentile,minimum-one,42,not_reached,,"50, 200, 500, 1500","20, 100"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,fixed-benign-percentile,minimum-one,all,not_reached,,"50, 200, 500, 1500","20, 100"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,pooled-permutation,0.01,1,not_reached,,"100, 200, 500, 1500","20, 50"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,pooled-permutation,0.01,20,not_reached,,"100, 200, 500, 1500","20, 50"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,pooled-permutation,0.01,42,not_reached,,"100, 200, 500, 1500","20, 50"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,pooled-permutation,0.01,all,not_reached,,"100, 200, 500, 1500","20, 50"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,pooled-permutation,0.05,1,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,pooled-permutation,0.05,20,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,pooled-permutation,0.05,42,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,pooled-permutation,0.05,all,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,pooled-permutation,0.1,1,not_reached,,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,pooled-permutation,0.1,20,not_reached,,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,pooled-permutation,0.1,42,not_reached,,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,pooled-permutation,0.1,all,not_reached,,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,pooled-permutation,0.25,1,reached,1500,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,pooled-permutation,0.25,20,reached,1500,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,pooled-permutation,0.25,42,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,pooled-permutation,0.25,all,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,pooled-permutation,1,1,reached,50,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,pooled-permutation,1,20,reached,1500,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,pooled-permutation,1,42,not_reached,,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,pooled-permutation,1,all,not_reached,,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,pooled-permutation,minimum-one,1,not_reached,,"50, 200, 500, 1500","20, 100"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,pooled-permutation,minimum-one,20,not_reached,,"50, 200, 500, 1500","20, 100"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,pooled-permutation,minimum-one,42,not_reached,,"50, 200, 500, 1500","20, 100"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-equal,pooled-permutation,minimum-one,all,not_reached,,"50, 200, 500, 1500","20, 100"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,fixed-benign-percentile,0.01,1,not_reached,,"100, 200, 500, 1500","20, 50"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,fixed-benign-percentile,0.01,20,not_reached,,"100, 200, 500, 1500","20, 50"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,fixed-benign-percentile,0.01,42,not_reached,,"100, 200, 500, 1500","20, 50"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,fixed-benign-percentile,0.01,all,not_reached,,"100, 200, 500, 1500","20, 50"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,fixed-benign-percentile,0.05,1,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,fixed-benign-percentile,0.05,20,reached,1500,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,fixed-benign-percentile,0.05,42,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,fixed-benign-percentile,0.05,all,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,fixed-benign-percentile,0.1,1,reached,500,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,fixed-benign-percentile,0.1,20,reached,200,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,fixed-benign-percentile,0.1,42,not_reached,,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,fixed-benign-percentile,0.1,all,not_reached,,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,fixed-benign-percentile,0.25,1,reached,100,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,fixed-benign-percentile,0.25,20,reached,100,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,fixed-benign-percentile,0.25,42,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,fixed-benign-percentile,0.25,all,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,fixed-benign-percentile,1,1,reached,20,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,fixed-benign-percentile,1,20,reached,20,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,fixed-benign-percentile,1,42,not_reached,,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,fixed-benign-percentile,1,all,not_reached,,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,fixed-benign-percentile,minimum-one,1,not_reached,,"50, 200, 500, 1500","20, 100"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,fixed-benign-percentile,minimum-one,20,not_reached,,"50, 200, 500, 1500","20, 100"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,fixed-benign-percentile,minimum-one,42,not_reached,,"50, 200, 500, 1500","20, 100"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,fixed-benign-percentile,minimum-one,all,not_reached,,"50, 200, 500, 1500","20, 100"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,pooled-permutation,0.01,1,not_reached,,"100, 200, 500, 1500","20, 50"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,pooled-permutation,0.01,20,not_reached,,"100, 200, 500, 1500","20, 50"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,pooled-permutation,0.01,42,not_reached,,"100, 200, 500, 1500","20, 50"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,pooled-permutation,0.01,all,not_reached,,"100, 200, 500, 1500","20, 50"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,pooled-permutation,0.05,1,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,pooled-permutation,0.05,20,reached,500,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,pooled-permutation,0.05,42,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,pooled-permutation,0.05,all,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,pooled-permutation,0.1,1,reached,500,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,pooled-permutation,0.1,20,reached,200,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,pooled-permutation,0.1,42,not_reached,,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,pooled-permutation,0.1,all,not_reached,,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,pooled-permutation,0.25,1,reached,100,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,pooled-permutation,0.25,20,reached,200,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,pooled-permutation,0.25,42,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,pooled-permutation,0.25,all,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,pooled-permutation,1,1,reached,20,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,pooled-permutation,1,20,reached,20,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,pooled-permutation,1,42,not_reached,,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,pooled-permutation,1,all,not_reached,,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,pooled-permutation,minimum-one,1,not_reached,,"50, 200, 500, 1500","20, 100"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,pooled-permutation,minimum-one,20,not_reached,,"50, 200, 500, 1500","20, 100"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,pooled-permutation,minimum-one,42,not_reached,,"50, 200, 500, 1500","20, 100"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-precision,pooled-permutation,minimum-one,all,not_reached,,"50, 200, 500, 1500","20, 100"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,fixed-benign-percentile,0.01,1,not_reached,,"100, 200, 500, 1500","20, 50"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,fixed-benign-percentile,0.01,20,not_reached,,"100, 200, 500, 1500","20, 50"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,fixed-benign-percentile,0.01,42,not_reached,,"100, 200, 500, 1500","20, 50"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,fixed-benign-percentile,0.01,all,not_reached,,"100, 200, 500, 1500","20, 50"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,fixed-benign-percentile,0.05,1,reached,1500,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,fixed-benign-percentile,0.05,20,reached,1500,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,fixed-benign-percentile,0.05,42,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,fixed-benign-percentile,0.05,all,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,fixed-benign-percentile,0.1,1,reached,500,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,fixed-benign-percentile,0.1,20,reached,200,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,fixed-benign-percentile,0.1,42,not_reached,,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,fixed-benign-percentile,0.1,all,not_reached,,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,fixed-benign-percentile,0.25,1,reached,100,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,fixed-benign-percentile,0.25,20,reached,100,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,fixed-benign-percentile,0.25,42,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,fixed-benign-percentile,0.25,all,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,fixed-benign-percentile,1,1,reached,20,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,fixed-benign-percentile,1,20,reached,20,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,fixed-benign-percentile,1,42,not_reached,,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,fixed-benign-percentile,1,all,not_reached,,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,fixed-benign-percentile,minimum-one,1,not_reached,,"50, 200, 500, 1500","20, 100"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,fixed-benign-percentile,minimum-one,20,not_reached,,"50, 200, 500, 1500","20, 100"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,fixed-benign-percentile,minimum-one,42,not_reached,,"50, 200, 500, 1500","20, 100"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,fixed-benign-percentile,minimum-one,all,not_reached,,"50, 200, 500, 1500","20, 100"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,pooled-permutation,0.01,1,not_reached,,"100, 200, 500, 1500","20, 50"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,pooled-permutation,0.01,20,not_reached,,"100, 200, 500, 1500","20, 50"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,pooled-permutation,0.01,42,not_reached,,"100, 200, 500, 1500","20, 50"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,pooled-permutation,0.01,all,not_reached,,"100, 200, 500, 1500","20, 50"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,pooled-permutation,0.05,1,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,pooled-permutation,0.05,20,reached,500,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,pooled-permutation,0.05,42,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,pooled-permutation,0.05,all,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,pooled-permutation,0.1,1,reached,500,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,pooled-permutation,0.1,20,reached,200,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,pooled-permutation,0.1,42,not_reached,,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,pooled-permutation,0.1,all,not_reached,,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,pooled-permutation,0.25,1,reached,100,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,pooled-permutation,0.25,20,reached,100,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,pooled-permutation,0.25,42,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,pooled-permutation,0.25,all,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,pooled-permutation,1,1,reached,20,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,pooled-permutation,1,20,reached,20,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,pooled-permutation,1,42,not_reached,,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,pooled-permutation,1,all,not_reached,,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,pooled-permutation,minimum-one,1,not_reached,,"50, 200, 500, 1500","20, 100"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,pooled-permutation,minimum-one,20,not_reached,,"50, 200, 500, 1500","20, 100"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,pooled-permutation,minimum-one,42,not_reached,,"50, 200, 500, 1500","20, 100"
+lottery-mea-expanded-reference-only-v1,official-lott-weighted-sensitivity,pooled-permutation,minimum-one,all,not_reached,,"50, 200, 500, 1500","20, 100"
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,fixed-benign-percentile,0.01,1,not_reached,,"100, 200, 500, 1500","20, 50"
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,fixed-benign-percentile,0.01,20,not_reached,,"100, 200, 500, 1500","20, 50"
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,fixed-benign-percentile,0.01,42,not_reached,,"100, 200, 500, 1500","20, 50"
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,fixed-benign-percentile,0.01,all,not_reached,,"100, 200, 500, 1500","20, 50"
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,fixed-benign-percentile,0.05,1,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,fixed-benign-percentile,0.05,20,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,fixed-benign-percentile,0.05,42,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,fixed-benign-percentile,0.05,all,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,fixed-benign-percentile,0.1,1,reached,500,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,fixed-benign-percentile,0.1,20,reached,1500,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,fixed-benign-percentile,0.1,42,not_reached,,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,fixed-benign-percentile,0.1,all,not_reached,,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,fixed-benign-percentile,0.25,1,reached,100,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,fixed-benign-percentile,0.25,20,reached,100,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,fixed-benign-percentile,0.25,42,reached,100,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,fixed-benign-percentile,0.25,all,reached,100,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,fixed-benign-percentile,1,1,reached,20,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,fixed-benign-percentile,1,20,reached,20,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,fixed-benign-percentile,1,42,reached,20,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,fixed-benign-percentile,1,all,reached,20,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,fixed-benign-percentile,minimum-one,1,not_reached,,"50, 200, 500, 1500","20, 100"
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,fixed-benign-percentile,minimum-one,20,not_reached,,"50, 200, 500, 1500","20, 100"
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,fixed-benign-percentile,minimum-one,42,not_reached,,"50, 200, 500, 1500","20, 100"
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,fixed-benign-percentile,minimum-one,all,not_reached,,"50, 200, 500, 1500","20, 100"
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,pooled-permutation,0.01,1,not_reached,,"100, 200, 500, 1500","20, 50"
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,pooled-permutation,0.01,20,not_reached,,"100, 200, 500, 1500","20, 50"
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,pooled-permutation,0.01,42,not_reached,,"100, 200, 500, 1500","20, 50"
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,pooled-permutation,0.01,all,not_reached,,"100, 200, 500, 1500","20, 50"
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,pooled-permutation,0.05,1,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,pooled-permutation,0.05,20,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,pooled-permutation,0.05,42,reached,1500,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,pooled-permutation,0.05,all,not_reached,,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,pooled-permutation,0.1,1,reached,1500,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,pooled-permutation,0.1,20,reached,1500,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,pooled-permutation,0.1,42,reached,500,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,pooled-permutation,0.1,all,reached,1500,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,pooled-permutation,0.25,1,reached,100,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,pooled-permutation,0.25,20,reached,100,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,pooled-permutation,0.25,42,reached,500,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,pooled-permutation,0.25,all,reached,500,"20, 100, 200, 500, 1500",50
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,pooled-permutation,1,1,reached,20,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,pooled-permutation,1,20,reached,20,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,pooled-permutation,1,42,reached,500,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,pooled-permutation,1,all,reached,500,"20, 50, 100, 200, 500, 1500",
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,pooled-permutation,minimum-one,1,not_reached,,"50, 200, 500, 1500","20, 100"
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,pooled-permutation,minimum-one,20,not_reached,,"50, 200, 500, 1500","20, 100"
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,pooled-permutation,minimum-one,42,not_reached,,"50, 200, 500, 1500","20, 100"
+lottery-mea-expanded-reference-only-v1,paper-lottery-equal,pooled-permutation,minimum-one,all,not_reached,,"50, 200, 500, 1500","20, 100"
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,fixed-benign-percentile,0.01,1,not_reached,,"100, 200, 500","20, 50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,fixed-benign-percentile,0.01,20,not_reached,,"100, 200, 500","20, 50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,fixed-benign-percentile,0.01,42,not_reached,,"100, 200, 500","20, 50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,fixed-benign-percentile,0.01,all,not_reached,,"100, 200, 500","20, 50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,fixed-benign-percentile,0.05,1,not_reached,,"20, 100, 200, 500","50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,fixed-benign-percentile,0.05,20,not_reached,,"20, 100, 200, 500","50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,fixed-benign-percentile,0.05,42,not_reached,,"20, 100, 200, 500","50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,fixed-benign-percentile,0.05,all,not_reached,,"20, 100, 200, 500","50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,fixed-benign-percentile,0.1,1,reached,500,"20, 50, 100, 200, 500",1500
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,fixed-benign-percentile,0.1,20,not_reached,,"20, 50, 100, 200, 500",1500
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,fixed-benign-percentile,0.1,42,not_reached,,"20, 50, 100, 200, 500",1500
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,fixed-benign-percentile,0.1,all,not_reached,,"20, 50, 100, 200, 500",1500
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,fixed-benign-percentile,0.25,1,reached,100,"20, 100, 200, 500","50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,fixed-benign-percentile,0.25,20,reached,100,"20, 100, 200, 500","50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,fixed-benign-percentile,0.25,42,not_reached,,"20, 100, 200, 500","50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,fixed-benign-percentile,0.25,all,not_reached,,"20, 100, 200, 500","50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,fixed-benign-percentile,1,1,reached,20,"20, 50, 100, 200, 500",1500
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,fixed-benign-percentile,1,20,reached,20,"20, 50, 100, 200, 500",1500
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,fixed-benign-percentile,1,42,reached,20,"20, 50, 100, 200, 500",1500
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,fixed-benign-percentile,1,all,reached,20,"20, 50, 100, 200, 500",1500
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,fixed-benign-percentile,minimum-one,1,not_reached,,"50, 200, 500","20, 100, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,fixed-benign-percentile,minimum-one,20,not_reached,,"50, 200, 500","20, 100, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,fixed-benign-percentile,minimum-one,42,not_reached,,"50, 200, 500","20, 100, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,fixed-benign-percentile,minimum-one,all,not_reached,,"50, 200, 500","20, 100, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,pooled-permutation,0.01,1,not_reached,,"100, 200, 500","20, 50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,pooled-permutation,0.01,20,not_reached,,"100, 200, 500","20, 50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,pooled-permutation,0.01,42,not_reached,,"100, 200, 500","20, 50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,pooled-permutation,0.01,all,not_reached,,"100, 200, 500","20, 50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,pooled-permutation,0.05,1,not_reached,,"20, 100, 200, 500","50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,pooled-permutation,0.05,20,not_reached,,"20, 100, 200, 500","50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,pooled-permutation,0.05,42,not_reached,,"20, 100, 200, 500","50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,pooled-permutation,0.05,all,not_reached,,"20, 100, 200, 500","50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,pooled-permutation,0.1,1,not_reached,,"20, 50, 100, 200, 500",1500
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,pooled-permutation,0.1,20,not_reached,,"20, 50, 100, 200, 500",1500
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,pooled-permutation,0.1,42,not_reached,,"20, 50, 100, 200, 500",1500
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,pooled-permutation,0.1,all,not_reached,,"20, 50, 100, 200, 500",1500
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,pooled-permutation,0.25,1,reached,200,"20, 100, 200, 500","50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,pooled-permutation,0.25,20,reached,100,"20, 100, 200, 500","50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,pooled-permutation,0.25,42,not_reached,,"20, 100, 200, 500","50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,pooled-permutation,0.25,all,not_reached,,"20, 100, 200, 500","50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,pooled-permutation,1,1,reached,20,"20, 50, 100, 200, 500",1500
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,pooled-permutation,1,20,reached,20,"20, 50, 100, 200, 500",1500
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,pooled-permutation,1,42,not_reached,,"20, 50, 100, 200, 500",1500
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,pooled-permutation,1,all,not_reached,,"20, 50, 100, 200, 500",1500
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,pooled-permutation,minimum-one,1,not_reached,,"50, 200, 500","20, 100, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,pooled-permutation,minimum-one,20,not_reached,,"50, 200, 500","20, 100, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,pooled-permutation,minimum-one,42,not_reached,,"50, 200, 500","20, 100, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-precision,pooled-permutation,minimum-one,all,not_reached,,"50, 200, 500","20, 100, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,fixed-benign-percentile,0.01,1,not_reached,,"100, 200, 500","20, 50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,fixed-benign-percentile,0.01,20,not_reached,,"100, 200, 500","20, 50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,fixed-benign-percentile,0.01,42,not_reached,,"100, 200, 500","20, 50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,fixed-benign-percentile,0.01,all,not_reached,,"100, 200, 500","20, 50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,fixed-benign-percentile,0.05,1,not_reached,,"20, 100, 200, 500","50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,fixed-benign-percentile,0.05,20,not_reached,,"20, 100, 200, 500","50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,fixed-benign-percentile,0.05,42,not_reached,,"20, 100, 200, 500","50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,fixed-benign-percentile,0.05,all,not_reached,,"20, 100, 200, 500","50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,fixed-benign-percentile,0.1,1,reached,500,"20, 50, 100, 200, 500",1500
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,fixed-benign-percentile,0.1,20,not_reached,,"20, 50, 100, 200, 500",1500
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,fixed-benign-percentile,0.1,42,not_reached,,"20, 50, 100, 200, 500",1500
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,fixed-benign-percentile,0.1,all,not_reached,,"20, 50, 100, 200, 500",1500
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,fixed-benign-percentile,0.25,1,reached,100,"20, 100, 200, 500","50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,fixed-benign-percentile,0.25,20,reached,200,"20, 100, 200, 500","50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,fixed-benign-percentile,0.25,42,reached,100,"20, 100, 200, 500","50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,fixed-benign-percentile,0.25,all,reached,200,"20, 100, 200, 500","50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,fixed-benign-percentile,1,1,reached,20,"20, 50, 100, 200, 500",1500
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,fixed-benign-percentile,1,20,reached,20,"20, 50, 100, 200, 500",1500
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,fixed-benign-percentile,1,42,reached,20,"20, 50, 100, 200, 500",1500
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,fixed-benign-percentile,1,all,reached,20,"20, 50, 100, 200, 500",1500
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,fixed-benign-percentile,minimum-one,1,not_reached,,"50, 200, 500","20, 100, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,fixed-benign-percentile,minimum-one,20,not_reached,,"50, 200, 500","20, 100, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,fixed-benign-percentile,minimum-one,42,not_reached,,"50, 200, 500","20, 100, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,fixed-benign-percentile,minimum-one,all,not_reached,,"50, 200, 500","20, 100, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,pooled-permutation,0.01,1,not_reached,,"100, 200, 500","20, 50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,pooled-permutation,0.01,20,not_reached,,"100, 200, 500","20, 50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,pooled-permutation,0.01,42,not_reached,,"100, 200, 500","20, 50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,pooled-permutation,0.01,all,not_reached,,"100, 200, 500","20, 50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,pooled-permutation,0.05,1,not_reached,,"20, 100, 200, 500","50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,pooled-permutation,0.05,20,not_reached,,"20, 100, 200, 500","50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,pooled-permutation,0.05,42,not_reached,,"20, 100, 200, 500","50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,pooled-permutation,0.05,all,not_reached,,"20, 100, 200, 500","50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,pooled-permutation,0.1,1,reached,500,"20, 50, 100, 200, 500",1500
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,pooled-permutation,0.1,20,not_reached,,"20, 50, 100, 200, 500",1500
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,pooled-permutation,0.1,42,reached,500,"20, 50, 100, 200, 500",1500
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,pooled-permutation,0.1,all,not_reached,,"20, 50, 100, 200, 500",1500
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,pooled-permutation,0.25,1,reached,100,"20, 100, 200, 500","50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,pooled-permutation,0.25,20,reached,200,"20, 100, 200, 500","50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,pooled-permutation,0.25,42,reached,100,"20, 100, 200, 500","50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,pooled-permutation,0.25,all,reached,200,"20, 100, 200, 500","50, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,pooled-permutation,1,1,reached,20,"20, 50, 100, 200, 500",1500
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,pooled-permutation,1,20,reached,20,"20, 50, 100, 200, 500",1500
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,pooled-permutation,1,42,reached,20,"20, 50, 100, 200, 500",1500
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,pooled-permutation,1,all,reached,20,"20, 50, 100, 200, 500",1500
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,pooled-permutation,minimum-one,1,not_reached,,"50, 200, 500","20, 100, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,pooled-permutation,minimum-one,20,not_reached,,"50, 200, 500","20, 100, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,pooled-permutation,minimum-one,42,not_reached,,"50, 200, 500","20, 100, 1500"
+lottery-mea-expanded-reference-only-v1,paper-lottery-sensitivity,pooled-permutation,minimum-one,all,not_reached,,"50, 200, 500","20, 100, 1500"
