@@ -1,5 +1,5 @@
 """Query records, verified BGE features, and group-disjoint LOTTERY windows."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction
 import hashlib
 import json
@@ -236,10 +236,10 @@ def split_reference(rows, seed, *, reference_fractions=REFERENCE_FRACTIONS, lock
     )
 
 
-def draw_windows(split, seed, size, fractions, draws, *, minimum_one=False):
-    """Represent exact and unsupported conditions and sample distinct in-window positions."""
-    if type(size) is not int or type(draws) is not int or size < 1 or draws < 1:
-        raise ValueError("Window size and draw count must be positive integers")
+def window_conditions(split, size, fractions, *, minimum_one=False):
+    """Resolve exact compositions and capacity before sampling any windows."""
+    if type(size) is not int or size < 1:
+        raise ValueError("Window size must be a positive integer")
     requested = [Fraction(str(fraction)) for fraction in fractions]
     if any(fraction < 0 or fraction > 1 for fraction in requested) or len(set(requested)) != len(requested):
         raise ValueError("Expected distinct requested fractions between zero and one")
@@ -266,15 +266,27 @@ def draw_windows(split, seed, size, fractions, draws, *, minimum_one=False):
             )
         else:
             reason = None
-        windows = None
-        if reason is None:
-            rng = np.random.default_rng(np.random.SeedSequence([seed, SEED_WINDOWS, size, count]))
-            windows = np.empty((draws, size), dtype=np.int64)
-            for row in windows:
-                row[:size-count] = rng.choice(split.benign_test, size-count, replace=False)
-                row[size-count:] = rng.choice(split.attack_test, count, replace=False)
-                rng.shuffle(row)
-        cells.append(WindowCell(size, name, fraction, count, count / size, windows, reason))
+        cells.append(WindowCell(size, name, fraction, count, count / size, None, reason))
+    return tuple(cells)
+
+
+def draw_windows(split, seed, size, fractions, draws, *, minimum_one=False):
+    """Draw exact-count windows, retaining unsupported and duplicate conditions."""
+    if type(draws) is not int or draws < 1:
+        raise ValueError("Draw count must be a positive integer")
+    cells = []
+    for condition in window_conditions(split, size, fractions, minimum_one=minimum_one):
+        if condition.reason is not None:
+            cells.append(condition)
+            continue
+        count = condition.attack_count
+        rng = np.random.default_rng(np.random.SeedSequence([seed, SEED_WINDOWS, size, count]))
+        windows = np.empty((draws, size), dtype=np.int64)
+        for row in windows:
+            row[:size-count] = rng.choice(split.benign_test, size-count, replace=False)
+            row[size-count:] = rng.choice(split.attack_test, count, replace=False)
+            rng.shuffle(row)
+        cells.append(replace(condition, windows=windows))
     return tuple(cells)
 
 
@@ -293,7 +305,9 @@ def row_fingerprint(rows):
     ], ensure_ascii=False))
 
 
-def _file_from_lock(protocol_dir, lock, name):
+def locked_file(protocol_dir, lock, name):
+    """Return a protocol member only after checking containment and its digest."""
+    protocol_dir = Path(protocol_dir).resolve()
     path = (protocol_dir / name).resolve()
     expected = lock.get("files", {}).get(name)
     if not path.is_relative_to(protocol_dir) or expected is None or sha256_file(path) != expected:
@@ -333,8 +347,8 @@ def load_locked_bank(rows, protocol_dir, benign_path=None, attack_path=None):
             raise ValueError("Explicit source files disagree with supplied query rows")
         raw_hashes = {label: sha256_file(path) for label, path in zip(LABELS, (benign_path, attack_path))}
 
-    embeddings_path = _file_from_lock(protocol_dir, lock, "embeddings.npy")
-    manifest_path = _file_from_lock(protocol_dir, lock, "embedding_manifest.json")
+    embeddings_path = locked_file(protocol_dir, lock, "embeddings.npy")
+    manifest_path = locked_file(protocol_dir, lock, "embedding_manifest.json")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     text_by_digest = {digest(row.query): row.query for row in rows}
     if (
@@ -379,15 +393,20 @@ def load_locked_bank(rows, protocol_dir, benign_path=None, attack_path=None):
 def load_locked_embeddings(rows, protocol_dir, benign_path=None, attack_path=None):
     """Return verified embeddings in traffic-row order for the reference-only runner."""
     bank, provenance, mapping = load_locked_bank(rows, protocol_dir, benign_path, attack_path)
+    return align_locked_embeddings(rows, bank, mapping), provenance
+
+
+def align_locked_embeddings(rows, bank, mapping):
     # Exact matching is required for every eligible representative. A discarded
     # same-text row can use a genuine vector for its canonical normalized text.
     bank_by_text = {normalize(row.query): int(index) for row, index in zip(rows, mapping) if index >= 0}
+    mapping = mapping.copy()
     for i in np.flatnonzero(mapping < 0):
         matched = bank_by_text.get(normalize(rows[i].query))
         if matched is None:
             raise ValueError("Comparator bank cannot align a discarded query. Use freshly verified embeddings.")
         mapping[i] = matched
-    return bank[mapping], provenance
+    return bank[mapping]
 
 
 def _verify_bge_matrix(matrix, row_count):

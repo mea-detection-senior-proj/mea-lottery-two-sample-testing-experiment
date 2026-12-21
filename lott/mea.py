@@ -17,15 +17,15 @@ import torch
 
 from .mea_data import (
     SEED_REFERENCE_SPLIT, SEED_WINDOWS, draw_windows, encode_embeddings,
-    load_locked_embeddings, load_rows, split_reference,
+    load_locked_embeddings, load_rows, split_reference, window_conditions,
 )
 from .mea_detector import (
     KNN_K, LOF_K, OFFICIAL_UNWEIGHTED, RDR_NAMES, SCALE_FLOOR,
     ReferenceDetector, UnsupportedDetector, sample_subsets,
 )
 from .mea_statistics import (
-    MEAN_OF_SQUARES, MEAN_OF_SUMS, SQUARED_MEANS, ScorePool,
-    pooled_components, pooled_decision,
+    FPR_TARGET, MEAN_OF_SQUARES, MEAN_OF_SUMS, SQUARED_MEANS, TPR_TARGET, ScorePool,
+    passes_target, pooled_components, pooled_decision,
 )
 from .mea_threshold import FIXED_REJECTION_RULE, QUANTILE_METHOD, fit_threshold
 from .mea_weights import (
@@ -178,10 +178,19 @@ def audit_plan(rows, split, cells, config):
     eligible[split.benign_test] = True
     eligible[split.attack_test] = True
     is_attack = labels == "attack"
-    for cell in cells:
+    expected = [
+        condition
+        for size in config.sizes
+        for condition in window_conditions(split, size, config.fractions, minimum_one=config.minimum_one)
+    ]
+    if len(cells) != len(expected):
+        raise ValueError("test plan must include the complete declared condition grid")
+    for cell, condition in zip(cells, expected):
+        if (cell_metadata(None, cell) != cell_metadata(None, condition)
+                or cell.reason != condition.reason
+                or (cell.windows is None) != (condition.reason is not None)):
+            raise ValueError("test cell differs from the declared grid or capacity")
         if cell.windows is None:
-            if not cell.reason:
-                raise ValueError("an unsupported cell must record its reason")
             continue
         indices = np.asarray(cell.windows)
         if (indices.shape != (config.test_draws, cell.size) or indices.dtype.kind not in "iu"
@@ -328,12 +337,13 @@ def evaluate_seed(embeddings, split, cells, config, seed):
         try:
             test_scores = fitted.score(embeddings[test_indices])
         except UnsupportedDetector as exc:
-            invalid = str(exc)
             diagnostics["test_scoring"] = exc.diagnostics
     timing["test_score_seconds"] = perf_counter() - started - timing["fit_and_holdout_seconds"]
     evaluation_started = perf_counter()
     for cell in cells:
         runnable = {}
+        cell_status = {}
+        cell_results = []
         for method in config.methods:
             weights, weight_reason = (None, None) if invalid else weights_by_size[cell.size][method]
             method_reason = cell.reason or invalid or weight_reason
@@ -344,34 +354,53 @@ def evaluate_seed(embeddings, split, cells, config, seed):
                     details = diagnostics["fixed_calibration"][str(cell.size)]
                     reason = details.get("reason") or details["methods"][method]["reason"]
                 identity = {**cell_metadata(seed, cell), "method": method, "decision": decision}
-                availability.append({**identity, "supported": reason is None, "reason": reason})
+                status = {**identity, "supported": reason is None, "reason": reason}
+                availability.append(status)
+                cell_status[method, decision] = status
                 if reason is None:
                     runnable[method, decision] = (identity, weights, threshold)
         if not runnable:
             continue
-        use_pooled = any(decision == POOLED for _, decision in runnable)
+        # A failed shared batch can contain a bad row used only in one condition.
+        # Score each affected window independently on that exceptional path.
         for ordinal, indices in enumerate(cell.windows):
-            observed_pool = ScorePool(
-                test_scores[np.searchsorted(test_indices, indices)],
-                paper_scale=paper_scale,
-            )
-            if use_pooled:
-                observed, null = pooled_components(
-                    hold_pool, observed_pool,
-                    rng=stream(seed, 1, cell.size, ordinal),
-                    n_permutations=config.permutations,
+            if not runnable:
+                break
+            try:
+                window_scores = (
+                    fitted.score(embeddings[indices]) if test_scores is None
+                    else test_scores[np.searchsorted(test_indices, indices)]
                 )
-            else:
-                observed = observed_pool.components()
-            for (method, decision), (identity, weights, threshold) in runnable.items():
-                variant = VARIANTS[method]
-                statistic = observed.statistic(variant.formula, weights)
-                if decision == POOLED:
-                    result = pooled_decision(statistic, null.statistic(variant.formula, weights),
-                                             paper=variant.paper, alpha=config.alpha)
+                observed_pool = ScorePool(window_scores, paper_scale=paper_scale)
+                if any(decision == POOLED for _, decision in runnable):
+                    observed, null = pooled_components(
+                        hold_pool, observed_pool,
+                        rng=stream(seed, 1, cell.size, ordinal),
+                        n_permutations=config.permutations,
+                    )
                 else:
-                    result = threshold.decide(statistic)
-                scores.append({**identity, "window_id": ordinal, **result})
+                    observed = observed_pool.components()
+            except UnsupportedDetector as exc:
+                for key in runnable:
+                    cell_status[key].update(supported=False, reason=f"Window {ordinal}: {exc}")
+                runnable.clear()
+                break
+            for key, (identity, weights, threshold) in tuple(runnable.items()):
+                method, decision = key
+                variant = VARIANTS[method]
+                try:
+                    statistic = observed.statistic(variant.formula, weights)
+                    if decision == POOLED:
+                        result = pooled_decision(statistic, null.statistic(variant.formula, weights),
+                                                 paper=variant.paper, alpha=config.alpha)
+                    else:
+                        result = threshold.decide(statistic)
+                except UnsupportedDetector as exc:
+                    cell_status[key].update(supported=False, reason=f"Window {ordinal}: {exc}")
+                    del runnable[key]
+                    continue
+                cell_results.append({**identity, "window_id": ordinal, **result})
+        scores.extend(row for row in cell_results if (row["method"], row["decision"]) in runnable)
     timing["decision_seconds"] = perf_counter() - evaluation_started
     timing["total_seconds"] = perf_counter() - started
     return scores, availability, diagnostics, timing
@@ -395,10 +424,27 @@ def per_seed_rates(scores, availability):
         rate = sum(flags) / len(flags) if flags else None
         fpr = benign_rates.get(key)
         tpr = rate if cell["attack_count"] else None
-        passed = tpr >= 0.90 and fpr <= 0.05 if tpr is not None and fpr is not None else None
+        passed = passes_target(tpr, fpr)
         rates.append({**cell, "draws": len(flags), "rejects": sum(flags), "fpr": fpr,
                       "tpr": tpr, "passed_target": passed})
     return rates
+
+
+def verify_supplied_plans(rows, plans, config):
+    """Rebuild the grouped audit and accept only the declared purpose partitions."""
+    verified = {}
+    for seed in config.seeds:
+        supplied, cells = plans[seed]
+        canonical = split_reference(
+            rows, seed, reference_fractions=config.reference_fractions,
+            locked_test={"benign": supplied.benign_test, "attack": supplied.attack_test},
+        )
+        for name in ("train", "calibration", "holdout"):
+            provided = np.asarray(getattr(supplied, name))
+            if provided.dtype.kind not in "iu" or not np.array_equal(provided, getattr(canonical, name)):
+                raise ValueError(f"Seed {seed} supplied {name} disagrees with the canonical grouped reference split")
+        verified[seed] = (canonical, tuple(cells))
+    return verified
 
 
 def seed_results(embeddings, plans, config, workers):
@@ -423,9 +469,12 @@ def run_experiment(rows, embeddings, input_identity, config, output, *, plans=No
     embeddings = np.asarray(embeddings)
     if embeddings.ndim != 2 or len(embeddings) != len(rows) or not np.isfinite(embeddings).all():
         raise ValueError("expected a finite feature matrix aligned one-to-one with traffic rows")
-    plans = reference_plan(rows, config) if plans is None else plans
+    supplied = plans is not None
+    plans = reference_plan(rows, config) if not supplied else plans
     if set(plans) != set(config.seeds):
         raise ValueError("plan seeds differ from resolved settings")
+    if supplied:
+        plans = verify_supplied_plans(rows, plans, config)
     if type(workers) is not int or workers < 1:
         raise ValueError("seed workers must be a positive integer")
     workers = min(workers, len(plans))
@@ -465,6 +514,7 @@ def run_experiment(rows, embeddings, input_identity, config, output, *, plans=No
             "paper_pooled": "strict above ascending rank ceil((1-alpha)*(B+1)) including observed",
             FIXED: f"{QUANTILE_METHOD} empirical quantile at 1-alpha; {FIXED_REJECTION_RULE}",
         },
+        "research_endpoint": {"minimum_tpr": TPR_TARGET, "maximum_measured_fpr": FPR_TARGET},
         "draw_policy": "distinct rows within a window; dependent finite-pool resampling across windows",
         "source_independence": "available group identifiers do not establish user or campaign independence",
     }

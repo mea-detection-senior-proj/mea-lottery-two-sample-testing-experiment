@@ -144,7 +144,7 @@ class MatchedTest(unittest.TestCase):
             path = root / "protocol/seed_1/window_4.npz"
             original = path.read_bytes()
             path.write_bytes(original + b"tamper")
-            with self.assertRaisesRegex(ValueError, "modified protocol file"):
+            with self.assertRaisesRegex(ValueError, "integrity verification"):
                 verify_comparator(rows, root, config)
             path.write_bytes(original)
             score_file = root / "results/seed_1/window_4/scores.csv"

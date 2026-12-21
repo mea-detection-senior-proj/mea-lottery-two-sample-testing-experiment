@@ -143,11 +143,6 @@ class ReferenceDetector:
         return standardized
 
 
-def aggregate(scores):
-    """Compute upstream LoTT's mean of summed standardized scores."""
-    return np.asarray(scores).sum(axis=-1).mean(axis=-1)
-
-
 def sample_subsets(pool_size, subset_size, draws, rng):
     """Draw independently from the pool without replacement within each subset."""
     if not 1 <= subset_size <= pool_size:
@@ -160,26 +155,3 @@ def sample_subsets(pool_size, subset_size, draws, rng):
     # Canonical order makes a resampled copy of the observed window an exact tie.
     indices.sort(axis=1)
     return indices
-
-
-def permutation_decision(hold_scores, window_scores, *, rng, n_permutations=500, alpha=0.05):
-    """Evaluate the upstream LoTT statistic with the pooled Monte Carlo decision."""
-    hold_scores = np.asarray(hold_scores, dtype=np.float64)
-    window_scores = np.asarray(window_scores, dtype=np.float64)
-    if not 0 < alpha < 1:
-        raise ValueError("alpha must be strictly between zero and one")
-    for name, scores in (("holdout", hold_scores), ("window", window_scores)):
-        if scores.ndim != 2 or not len(scores) or scores.shape[1] != len(RDR_NAMES):
-            raise ValueError(f"{name} needs a nonempty matrix with one column per RDR")
-        if not np.isfinite(scores).all():
-            raise UnsupportedDetector(f"{name} standardized scores contain non-finite values")
-
-    pooled = np.concatenate((hold_scores, window_scores), axis=0)
-    indices = sample_subsets(len(pooled), len(window_scores), n_permutations, rng)
-    row_totals = pooled.sum(axis=1)
-    observed = row_totals[-len(window_scores):].mean()
-    null_statistics = row_totals[indices].mean(axis=1)
-    if not np.isfinite(observed) or not np.isfinite(null_statistics).all():
-        raise UnsupportedDetector("non-finite pooled permutation statistic")
-    p_value = (np.count_nonzero(null_statistics >= observed) + 1) / (n_permutations + 1)
-    return {"statistic": float(observed), "p_value": p_value, "reject": p_value < alpha}

@@ -12,7 +12,14 @@ PAPER_EQUAL = "paper-lottery-equal"
 MEAN_OF_SUMS = "mean-of-sums"
 MEAN_OF_SQUARES = "mean-of-squares"
 SQUARED_MEANS = "squared-means"
+TPR_TARGET = 0.90
+FPR_TARGET = 0.05
 _RDR_COUNT = len(RDR_NAMES)
+
+
+def passes_target(tpr, fpr):
+    """Evaluate the research endpoint only when both held-out rates are available."""
+    return tpr >= TPR_TARGET and fpr <= FPR_TARGET if tpr is not None and fpr is not None else None
 
 
 @dataclass(frozen=True)
@@ -27,6 +34,8 @@ class StatisticComponents:
         if formula == MEAN_OF_SUMS:
             if weights is not None:
                 raise ValueError("Upstream LoTT mean of sums does not take weights")
+            if not np.isfinite(self.mean_of_sums).all():
+                raise UnsupportedDetector("non-finite LOTTERY statistic")
             return self.mean_of_sums
 
         if formula == MEAN_OF_SQUARES:
@@ -45,8 +54,10 @@ class StatisticComponents:
                 or not (weights > 0).any()
             ):
                 raise UnsupportedDetector("statistic needs finite, nonnegative RDR weights with positive mass")
-            components = components * weights
-        value = components.sum(axis=-1)
+        with np.errstate(over="ignore", invalid="ignore"):
+            if weights is not None:
+                components = components * weights
+            value = components.sum(axis=-1)
         if not np.isfinite(value).all():
             raise UnsupportedDetector("non-finite LOTTERY statistic")
         return value
@@ -59,6 +70,8 @@ class ScorePool:
         scores = np.asarray(standardized_scores, dtype=np.float64)
         if scores.ndim != 2 or scores.shape[1] != _RDR_COUNT or not len(scores):
             raise ValueError("Score pool needs a nonempty matrix with one column per RDR")
+        if not np.isfinite(scores).all():
+            raise UnsupportedDetector("non-finite standardized scores")
         if paper_scale is None:
             paper_scale = np.ones(_RDR_COUNT)
         self._paper_scale = np.array(paper_scale, dtype=np.float64, copy=True)
@@ -72,8 +85,6 @@ class ScorePool:
             self._query_terms = np.concatenate(
                 (scores.sum(axis=1)[None, :], scores.T, np.square(scores.T)), axis=0
             )
-        if not np.isfinite(self._query_terms).all():
-            raise UnsupportedDetector("non-finite standardized scores or per-query statistic components")
         self._query_terms = np.ascontiguousarray(self._query_terms)
 
     def __len__(self):
@@ -90,17 +101,16 @@ class ScorePool:
         return self._components(self._query_terms, indices)
 
     def _components(self, query_terms, indices):
-        if indices is None:
-            means = query_terms.mean(axis=1)
-        else:
-            # Gather one contiguous per-query term at a time to keep memory
-            # proportional to draws × window size, independent of family count.
-            means = np.stack([term[indices].mean(axis=-1) for term in query_terms], axis=-1)
+        with np.errstate(over="ignore", invalid="ignore"):
+            if indices is None:
+                means = query_terms.mean(axis=1)
+            else:
+                # Gather one contiguous per-query term at a time to keep memory
+                # proportional to draws × window size, independent of family count.
+                means = np.stack([term[indices].mean(axis=-1) for term in query_terms], axis=-1)
+            squared_means = (means[..., 1:1 + _RDR_COUNT] * self._paper_scale) ** 2
         mean_of_sums = means[..., 0]
         mean_of_squares = means[..., 1 + _RDR_COUNT:]
-        squared_means = (means[..., 1:1 + _RDR_COUNT] * self._paper_scale) ** 2
-        if not np.isfinite(means).all() or not np.isfinite(squared_means).all():
-            raise UnsupportedDetector("non-finite window statistic components")
         return StatisticComponents(mean_of_sums, mean_of_squares, squared_means)
 
 

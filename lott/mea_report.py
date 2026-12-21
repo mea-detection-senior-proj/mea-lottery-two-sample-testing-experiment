@@ -13,10 +13,9 @@ from statistics import mean, stdev
 from urllib.parse import quote
 
 from .mea import write_csv
+from .mea_statistics import FPR_TARGET, TPR_TARGET, passes_target
 
 
-TPR_TARGET = 0.90
-FPR_TARGET = 0.05
 METHOD_FIELDS = ("protocol", "method", "decision")
 CELL_FIELDS = (*METHOD_FIELDS, "condition", "window_size")
 AVAILABILITY_FIELDS = (
@@ -75,10 +74,6 @@ def _rate(row):
     return value
 
 
-def _passes(row):
-    return row["tpr"] >= TPR_TARGET and row["fpr"] <= FPR_TARGET
-
-
 def _conditionsort(condition):
     return (1, 0) if condition == "minimum-one" else (0, float(condition))
 
@@ -118,7 +113,7 @@ def _summarize_cells(rows, seeds):
             expected_seed_count=len(seeds),
             supported_seed_count=sum(row["supported"] for row in evidence),
             comparable_seed_count=len(compared),
-            passing_seeds=sum(_passes(row) for row in compared),
+            passing_seeds=sum(passes_target(row["tpr"], row["fpr"]) for row in compared),
             total_test_draws=sum(row["draws"] for row in evidence),
             unavailable_reasons="; ".join(unavailable),
         )
@@ -146,7 +141,7 @@ def _minimum_windows(cells, groups, seeds):
                 else:
                     result = groups[_identity(cell, CELL_FIELDS)].get(seed)
                     comparable = result is not None and result["fpr"] is not None and result["tpr"] is not None
-                    meets_target = comparable and _passes(result)
+                    meets_target = comparable and passes_target(result["tpr"], result["fpr"])
                 if comparable:
                     compared.append(size)
                     if meets_target:
@@ -338,17 +333,21 @@ def generate_report(run_directory, *, output=None, extra_rates=(), comparison_no
     write_csv(output / "timing.csv", [{"seed": seed, **item} for seed, item in timing["seeds"].items()])
     _plot_rates(cells, output)
 
-    supported = sum(cell["supported_seed_count"] for cell in cells)
-    expected = len(cells) * len(settings["seeds"])
+    coverage = defaultdict(list)
+    for cell in cells:
+        coverage[cell["protocol"]].append(cell["supported_seed_count"])
+    lines = ["# LOTTERY benchmark", ""]
+    for protocol, seed_counts in sorted(coverage.items()):
+        lines.append(
+            f"Protocol `{protocol}` supplied {sum(seed_counts):,} of "
+            f"{len(seed_counts) * len(settings['seeds']):,} seed × method × decision × condition cells."
+        )
+    lines.extend(["", f"Total LOTTERY runtime was {timing['total_seconds']:.2f} seconds.", ""])
     all_seed_minima = [row for row in minimum if row["seed"] == "all"]
     jointly_reached = sum(row["status"] == "reached" for row in all_seed_minima)
     comparable_seed_cells = sum(cell["comparable_seed_count"] for cell in cells)
     passed_seed_cells = sum(cell["passing_seeds"] for cell in cells)
-    lines = [
-        "# LOTTERY benchmark", "",
-        f"Protocol `{settings['protocol']}` evaluated {supported:,} of {expected:,} "
-        "seed × method × decision × condition cells. "
-        f"Total LOTTERY runtime was {timing['total_seconds']:.2f} seconds.", "",
+    lines.extend([
         f"{passed_seed_cells} of {comparable_seed_cells} comparable seed cells reached both "
         f"{_pct(TPR_TARGET)} TPR and {_pct(FPR_TARGET)} measured FPR targets. "
         f"{jointly_reached} of {len(all_seed_minima)} method, decision and attack-condition "
@@ -363,7 +362,7 @@ def generate_report(run_directory, *, output=None, extra_rates=(), comparison_no
         "shown separately. TPR measures detection of windows containing the stated attacker count. "
         "The results concern development-exposed traffic and do not establish unseen attack-family "
         "performance, source-population error control, or streaming alarm rates.", "",
-    ]
+    ])
     if comparison_notes:
         lines.extend([*comparison_notes, ""])
     rules = lock.get("decision_rules", {})

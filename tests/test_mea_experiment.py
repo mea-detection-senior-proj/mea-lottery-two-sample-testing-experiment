@@ -95,6 +95,67 @@ class ExperimentTest(unittest.TestCase):
         self.assertEqual((original / "seed_1" / "detector.json").read_bytes(),
                          (modified / "seed_1" / "detector.json").read_bytes())
 
+    def test_supplied_plan_cannot_claim_stale_disjoint_groups(self):
+        config = replace(self.config, seeds=(1,), sizes=(5,))
+        split, cells = reference_plan(self.rows, config)[1]
+        training, test = split.train[0], split.benign_test[0]
+        self.assertTrue(any(self.rows[i].id == self.rows[test].id for i in split.attack_test))
+        corrupted = replace(split, train=np.where(split.train == training, test, split.train),
+                            benign_test=np.where(split.benign_test == test, training, split.benign_test))
+        corrupt_cells = tuple(
+            replace(cell, windows=np.where(cell.windows == test, training, cell.windows))
+            for cell in cells
+        )
+        output = self.root / "stale-plan"
+        with self.assertRaisesRegex(ValueError, "grouped split"):
+            run_experiment(self.rows, self.features, {}, config, output, plans={1: (corrupted, corrupt_cells)})
+        self.assertFalse(output.exists())
+        altered = (replace(cells[0], condition="0.2"), cells[1])
+        for invalid in (cells[:-1], altered):
+            with self.assertRaisesRegex(ValueError, "condition grid|declared grid"):
+                run_experiment(self.rows, self.features, {}, config, output, plans={1: (split, invalid)})
+            self.assertFalse(output.exists())
+
+    def test_supplied_plan_uses_fresh_audit_and_preserves_window_order(self):
+        config = replace(self.config, seeds=(1,), sizes=(5,))
+        split, cells = reference_plan(self.rows, config)[1]
+        supplied = replace(split, benign_test=split.benign_test[::-1], audit={"forged": True})
+        changed_order = tuple(replace(cell, windows=cell.windows[:, ::-1]) for cell in cells)
+        output = self.root / "verified-plan"
+        run_experiment(self.rows, self.features, {}, config, output, plans={1: (supplied, changed_order)})
+        audit = json.loads((output / "seed_1/split_audit.json").read_text())
+        self.assertTrue(audit["group_audit_disjoint"])
+        self.assertTrue(audit["tested_locked_membership"])
+        self.assertNotIn("forged", audit)
+        with np.load(output / "seed_1/membership.npz", allow_pickle=False) as saved:
+            np.testing.assert_array_equal(saved["benign_test"], supplied.benign_test)
+            np.testing.assert_array_equal(saved["windows_1"], changed_order[1].windows)
+
+    def test_numeric_test_window_failure_discards_partial_scores_only_for_affected_cells(self):
+        config = replace(self.config, seeds=(1,), sizes=(5,), calibration_draws=11)
+        split, cells = reference_plan(self.rows, config)[1]
+        mixed = cells[1].windows
+        changed_row = next(i for i in mixed[-1] if i in split.attack_test and i not in mixed[:-1])
+        for name, magnitude in (("finite-squared-overflow", 1e80), ("nonfinite-raw-score", 1e160)):
+            with self.subTest(magnitude=magnitude):
+                changed = self.features.copy()
+                changed[changed_row] = magnitude
+                output, rates = self.run_fixture(name, features=changed, config=config)
+                scores = read_scores(output)
+                for rate in rates:
+                    applicable = [row for row in scores
+                                  if all(row[key] == rate[key] for key in ("method", "decision", "condition"))]
+                    if rate["condition"] == "0" or (
+                        magnitude == 1e80 and rate["method"] == "official-lott-unweighted"
+                    ):
+                        self.assertTrue(rate["supported"], rate["reason"])
+                        self.assertEqual(len(applicable), 3)
+                    else:
+                        self.assertFalse(rate["supported"])
+                        self.assertIn("Window 2:", rate["reason"])
+                        self.assertEqual(rate["draws"], 0)
+                        self.assertEqual(applicable, [])
+
     def test_degenerate_fit_is_reported_with_no_fabricated_scores(self):
         degenerate = np.ones_like(self.features)
         output, rates = self.run_fixture("degenerate", features=degenerate)

@@ -19,8 +19,8 @@ import torch
 
 from .mea import Experiment, digest_array, per_seed_rates, run_experiment, write_csv, write_json
 from .mea_data import (
-    COMPARATOR_PROTOCOL, LABELS, WindowCell, digest, load_locked_bank, load_rows,
-    normalize, sha256_file, split_reference,
+    COMPARATOR_PROTOCOL, LABELS, WindowCell, align_locked_embeddings, digest, load_locked_bank,
+    load_rows, locked_file, normalize, sha256_file, split_reference,
 )
 
 
@@ -61,13 +61,6 @@ def _read_csv(path):
 def _require(condition, detail):
     if not condition:
         raise ValueError(f"Incompatible Calibration B comparator: {detail}")
-
-
-def _locked_path(protocol, lock, name):
-    path = (protocol / name).resolve()
-    _require(path.is_relative_to(protocol) and name in lock["files"], f"unbound protocol file {name}")
-    _require(sha256_file(path) == lock["files"][name], f"modified protocol file {name}")
-    return path
 
 
 def _verify_run(root, lock, config):
@@ -118,9 +111,9 @@ def _integer_array(value, shape, capacity, purpose):
 
 def _verify_pools(rows, row_to_bank, bank_size, protocol, lock, config, seed):
     prefix = f"seed_{seed}"
-    pools = _read_json(_locked_path(protocol, lock, f"{prefix}/pools.json"))
-    manifest = _read_json(_locked_path(protocol, lock, f"{prefix}/split_manifest.json"))
-    audit = _read_json(_locked_path(protocol, lock, f"{prefix}/split_audit.json"))
+    pools = _read_json(locked_file(protocol, lock, f"{prefix}/pools.json"))
+    manifest = _read_json(locked_file(protocol, lock, f"{prefix}/split_manifest.json"))
+    audit = _read_json(locked_file(protocol, lock, f"{prefix}/split_audit.json"))
     seed_meta = lock["seeds"][str(seed)]
     _require(set(pools) == set(manifest) == set(BASELINE_PARTITIONS), f"seed {seed} pool purposes differ")
     _require(audit["sizes"] == seed_meta["sizes"] and audit["group_counts"] == seed_meta["group_counts"],
@@ -321,7 +314,7 @@ def verify_comparator(rows, comparator, config, *, benign_path=None, attack_path
         checkpoints[str(seed)] = _verify_checkpoint(result, options, lock, result_root, seed)
         seed_cells = []
         for size in config.sizes:
-            draw_path = _locked_path(protocol, lock, cases[seed, size])
+            draw_path = locked_file(protocol, lock, cases[seed, size])
             cells, arrays = _verify_draws(draw_path, pools, inverse, config, size)
             records, counts, evidence = _verify_scores(result_root, lock, cases, config, seed, size, cells, arrays)
             seed_cells.extend(cells)
@@ -341,12 +334,8 @@ def verify_comparator(rows, comparator, config, *, benign_path=None, attack_path
                  "archived summary differs from audited outcomes")
     _require(math.isfinite(result["elapsed_seconds"]) and result["elapsed_seconds"] >= 0,
              "invalid archived baseline timing")
-    bank_by_text = {normalize(row.query): int(index) for row, index in zip(rows, row_to_bank) if index >= 0}
-    for index in np.flatnonzero(row_to_bank < 0):
-        substitute = bank_by_text.get(normalize(rows[index].query))
-        _require(substitute is not None, "discarded query lacks a genuine canonical feature vector")
-        row_to_bank[index] = substitute
-    return VerifiedComparator(bank[row_to_bank], plans, scores, {
+    aligned = align_locked_embeddings(rows, bank, row_to_bank)
+    return VerifiedComparator(aligned, plans, scores, {
         **provenance, "comparator_variant": root.name, "baseline_code": result["code"],
         "baseline_software": result["software"], "baseline_configuration": options,
         "baseline_total_seconds": result["elapsed_seconds"], "checkpoints": checkpoints,
@@ -376,7 +365,7 @@ def replay_baseline_scores(verified, comparator, source_checkout, config):
     protocol = root / "protocol"
     lock = _read_json(protocol / "lock.json")
     _require(lock["lock_id"] == verified.provenance["source_lock_id"], "replay lock changed")
-    bank = torch.as_tensor(np.load(_locked_path(protocol, lock, "embeddings.npy"), allow_pickle=False),
+    bank = torch.as_tensor(np.load(locked_file(protocol, lock, "embeddings.npy"), allow_pickle=False),
                            dtype=torch.float64)
     cases = {(c["seed"], c["window_size"]): c["draws"] for c in lock["cases"]}
     replays = []
@@ -392,7 +381,7 @@ def replay_baseline_scores(verified, comparator, source_checkout, config):
         detectors = {"rbf": MMDDetector((lock["seeds"][str(seed)]["median_bandwidth"],)),
                      "deep_kernel": deep.eval().requires_grad_(False)}
         for size in config.sizes:
-            with np.load(_locked_path(protocol, lock, cases[seed, size]), allow_pickle=False) as stored:
+            with np.load(locked_file(protocol, lock, cases[seed, size]), allow_pickle=False) as stored:
                 arrays = {name: stored[name] for name in stored.files}
             for phase, archival_name, count in (("calibration", "calibration_scores.csv", config.calibration_draws),
                                                  ("test", "scores.csv", config.test_draws)):

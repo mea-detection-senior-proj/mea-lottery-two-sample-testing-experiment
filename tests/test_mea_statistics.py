@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-from lott.mea_detector import UnsupportedDetector, permutation_decision, sample_subsets
+from lott.mea_detector import UnsupportedDetector, sample_subsets
 from lott.mea_statistics import (
     MEAN_OF_SQUARES,
     MEAN_OF_SUMS,
@@ -44,9 +44,11 @@ class StatisticsTests(unittest.TestCase):
         np.testing.assert_array_equal(null.statistic(MEAN_OF_SUMS), pseudo_windows.sum(axis=2).mean(axis=1))
         np.testing.assert_array_equal(null.statistic(MEAN_OF_SQUARES), (pseudo_windows ** 2).mean(axis=1).sum(axis=1))
         np.testing.assert_array_equal(null.statistic(SQUARED_MEANS), (pseudo_windows.mean(axis=1) ** 2).sum(axis=1))
-        upstream = permutation_decision(holdout, window, rng=np.random.default_rng(55), n_permutations=19)
         official = pooled_decision(observed.statistic(MEAN_OF_SUMS), null.statistic(MEAN_OF_SUMS), paper=False)
-        self.assertEqual({field: official[field] for field in upstream}, upstream)
+        observed_mean = window.sum(axis=1).mean()
+        p_value = (1 + np.count_nonzero(pseudo_windows.sum(axis=2).mean(axis=1) >= observed_mean)) / 20
+        self.assertEqual(official["p_value"], p_value)
+        self.assertEqual(official["reject"], p_value < 0.05)
 
     def test_exact_observed_membership_is_a_tie_for_all_formulas(self):
         rng = np.random.default_rng(6)

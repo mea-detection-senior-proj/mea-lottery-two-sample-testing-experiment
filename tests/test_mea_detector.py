@@ -4,13 +4,14 @@ import numpy as np
 import torch
 
 from lott import LoTT
-from lott.mea_detector import (
-    ReferenceDetector,
-    UnsupportedDetector,
-    aggregate,
-    permutation_decision,
-    sample_subsets,
-)
+from lott.mea_detector import ReferenceDetector, UnsupportedDetector, sample_subsets
+from lott.mea_statistics import MEAN_OF_SUMS, ScorePool, pooled_components, pooled_decision
+
+
+def official_decision(holdout, window, *, rng, n_permutations):
+    observed, null = pooled_components(ScorePool(holdout), ScorePool(window),
+                                       rng=rng, n_permutations=n_permutations)
+    return pooled_decision(observed.statistic(MEAN_OF_SUMS), null.statistic(MEAN_OF_SUMS), paper=False)
 
 
 class ReferenceDetectorTests(unittest.TestCase):
@@ -27,7 +28,7 @@ class ReferenceDetectorTests(unittest.TestCase):
             torch.tensor(self.train), torch.tensor(self.calibration), torch.tensor(self.holdout)
         )
         detector = ReferenceDetector.fit(self.train, self.calibration)
-        decisions = permutation_decision(
+        decisions = official_decision(
             detector.score(self.holdout),
             detector.score(self.test),
             rng=np.random.default_rng(6),
@@ -63,7 +64,7 @@ class ReferenceDetectorTests(unittest.TestCase):
 class OfficialPermutationTests(unittest.TestCase):
     def test_mean_of_sums_identity_and_subset_shape(self):
         observed = np.array([[4, -1, 0, 0], [-2, 1, 1, 0]])
-        self.assertEqual(aggregate(observed), 1.5)
+        self.assertEqual(ScorePool(observed).components().statistic(MEAN_OF_SUMS), 1.5)
         subsets = sample_subsets(12, 4, 7, np.random.default_rng(56))
         self.assertEqual(subsets.shape, (7, 4))
         self.assertTrue(np.all(np.diff(subsets, axis=1) > 0))
@@ -73,13 +74,13 @@ class OfficialPermutationTests(unittest.TestCase):
         # A one-row test against one holdout samples both values with this seed.
         holdout = np.zeros((1, 4))
         observed = np.ones((1, 4))
-        result = permutation_decision(holdout, observed, rng=np.random.default_rng(56), n_permutations=7)
+        result = official_decision(holdout, observed, rng=np.random.default_rng(56), n_permutations=7)
         counts = sample_subsets(2, 1, 7, np.random.default_rng(56))
         self.assertGreater(np.count_nonzero(counts == 1), 0)
         self.assertGreater(np.count_nonzero(counts == 0), 0)
         self.assertEqual(result["p_value"], (1 + np.count_nonzero(counts == 1)) / 8)
         self.assertEqual(result["statistic"], 4)
-        tied = permutation_decision(observed, observed, rng=np.random.default_rng(7), n_permutations=7)
+        tied = official_decision(observed, observed, rng=np.random.default_rng(7), n_permutations=7)
         self.assertEqual(tied["p_value"], 1)
         self.assertFalse(tied["reject"])
 
@@ -90,10 +91,10 @@ class OfficialPermutationTests(unittest.TestCase):
 
         holdout = np.zeros((1, 4))
         observed = np.ones((1, 4))
-        boundary = permutation_decision(holdout, observed, rng=NullDraw(), n_permutations=19)
+        boundary = official_decision(holdout, observed, rng=NullDraw(), n_permutations=19)
         self.assertEqual(boundary["p_value"], 0.05)
         self.assertFalse(boundary["reject"])
-        self.assertTrue(permutation_decision(holdout, observed, rng=NullDraw(), n_permutations=20)["reject"])
+        self.assertTrue(official_decision(holdout, observed, rng=NullDraw(), n_permutations=20)["reject"])
 
 
 if __name__ == "__main__":
