@@ -423,7 +423,19 @@ def replay_baseline_scores(verified, comparator, source_checkout, config):
     }
 
 
-def _lottery_results(output):
+def _lottery_results(output, seeds):
+    memberships = {}
+    for seed in seeds:
+        directory = output / f"seed_{seed}"
+        design = _read_json(directory / "window_design.json")
+        with np.load(directory / "membership.npz", allow_pickle=False) as stored:
+            for cell in design:
+                if "array" not in cell:
+                    continue
+                windows = stored[cell["array"]]
+                _require(digest_array(windows) == cell["sha256"], "stored LOTTERY window design changed")
+                for ordinal, window in enumerate(windows):
+                    memberships[seed, cell["window_size"], cell["condition"], ordinal] = digest_array(window)
     for row in _read_csv(output / "scores.csv"):
         for name in ("seed", "window_size", "window_id", "attack_count"):
             row[name] = int(row[name])
@@ -431,6 +443,8 @@ def _lottery_results(output):
             row[name] = float(row[name]) if row.get(name) else None
         _require(row["reject"] in ("True", "False"), "invalid LOTTERY decision field")
         row["reject"] = row["reject"] == "True"
+        key = tuple(row[field] for field in ("seed", "window_size", "condition", "window_id"))
+        row["window_indices_sha256"] = memberships.get(key)
         yield row
 
 
@@ -440,6 +454,7 @@ def pair_scores(lottery, baseline):
         return tuple(row[name] for name in ("seed", "window_size", "condition", "window_id"))
 
     archived = {(key(row), row["method"]): row for row in baseline}
+    _require(len(archived) == len(baseline), "duplicate baseline window result")
     seen = set()
     paired = []
     for row in lottery:
@@ -449,7 +464,8 @@ def pair_scores(lottery, baseline):
         for method in BASELINES:
             prior = archived.get((key(row), method))
             _require(prior is not None and all(row[name] == prior[name] for name in
-                                              ("attack_count", "actual_fraction", "requested_fraction")),
+                                              ("attack_count", "actual_fraction", "requested_fraction",
+                                               "window_indices_sha256")),
                      "LOTTERY result has no exact paired baseline target")
             paired.append({
                 "protocol": row["protocol"], "baseline_protocol": prior["protocol"],
@@ -548,7 +564,7 @@ def main():
     if replay:
         write_json(output / "baseline_replay.json", replay)
     write_csv(output / "baseline_scores.csv", verified.scores)
-    paired = pair_scores(_lottery_results(output), verified.scores)
+    paired = pair_scores(_lottery_results(output, config.seeds), verified.scores)
     rates, overall = _paired_rates(paired)
     write_csv(output / "paired_windows.csv", paired)
     write_csv(output / "paired_per_seed.csv", rates)
