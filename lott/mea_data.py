@@ -379,15 +379,15 @@ def load_locked_bank(rows, protocol_dir, benign_path=None, attack_path=None):
 def load_locked_embeddings(rows, protocol_dir, benign_path=None, attack_path=None):
     """Return verified embeddings in traffic-row order for the reference-only runner."""
     bank, provenance, mapping = load_locked_bank(rows, protocol_dir, benign_path, attack_path)
-    _, retained, normalized, _, _, _ = _group_rows(rows)
-    aligned = np.full((len(rows), BGE_DIMENSION), np.nan, dtype=bank.dtype)
-    present = mapping >= 0
-    aligned[present] = bank[mapping[present]]
-    for i in np.flatnonzero(~present):
-        representative = retained.get((rows[i].label, normalized[i]))
-        if representative is not None:
-            aligned[i] = bank[mapping[representative]]
-    return aligned, provenance
+    # Exact matching is required for every eligible representative. A discarded
+    # same-text row can use a genuine vector for its canonical normalized text.
+    bank_by_text = {normalize(row.query): int(index) for row, index in zip(rows, mapping) if index >= 0}
+    for i in np.flatnonzero(mapping < 0):
+        matched = bank_by_text.get(normalize(rows[i].query))
+        if matched is None:
+            raise ValueError("Comparator bank cannot align a discarded query. Use freshly verified embeddings.")
+        mapping[i] = matched
+    return bank[mapping], provenance
 
 
 def _verify_bge_matrix(matrix, row_count):

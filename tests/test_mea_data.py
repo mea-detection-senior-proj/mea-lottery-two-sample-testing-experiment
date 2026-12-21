@@ -31,8 +31,8 @@ def fixture_rows():
     return tuple(benign + attack)
 
 
-def locked_fixture(rows, root, *, normalized=True, reverse=False):
-    texts = sorted({row.query for row in rows}, reverse=reverse)
+def locked_fixture(rows, root, *, normalized=True, reverse=False, omit=()):
+    texts = sorted({row.query for row in rows}.difference(omit), reverse=reverse)
     matrix = np.zeros((len(texts), BGE_DIMENSION), dtype=np.float32)
     for i, _ in enumerate(texts):
         matrix[i, i] = 1 if normalized else 2
@@ -151,6 +151,25 @@ class QueryDataTest(unittest.TestCase):
             root = Path(path)
             locked_fixture(rows, root, normalized=False)
             with self.assertRaisesRegex(ValueError, "normalized"):
+                load_locked_embeddings(rows, root)
+
+
+    def test_locked_embeddings_require_a_genuine_vector_for_discarded_rows(self):
+        rows = (
+            TrafficRow("0", 1, "common", "benign"),
+            TrafficRow("0", 1, "COMMON", "attack"),
+            TrafficRow("1", 2, "reference", "benign"),
+            TrafficRow("1", 2, "candidate", "attack"),
+        )
+        with TemporaryDirectory() as path:
+            root = Path(path)
+            locked_fixture(rows, root, omit=("COMMON",))
+            features, _ = load_locked_embeddings(rows, root)
+            np.testing.assert_array_equal(features[0], features[1])
+        with TemporaryDirectory() as path:
+            root = Path(path)
+            locked_fixture(rows, root, omit=("common", "COMMON"))
+            with self.assertRaisesRegex(ValueError, "cannot align a discarded query"):
                 load_locked_embeddings(rows, root)
 
 
