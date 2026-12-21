@@ -1,0 +1,49 @@
+# LOTTERY Model Extraction Detection
+
+Reference-only two-sample testing for detecting suspicious model extraction traffic under limited incoming query budgets.
+
+## Language
+
+**Benign reference traffic**:
+Historical legitimate queries defining the expected traffic distribution.
+_Avoid_: Attacker reference, benign test traffic
+
+**Detection window**:
+A group of incoming queries tested together for a departure from the benign reference distribution.
+_Avoid_: Single-query classification, attack-query count
+
+**Attacker fraction**:
+The proportion of attacker queries in a detection window, known for experimental evaluation but not assumed known at detection time.
+_Avoid_: Window size, query budget
+
+**Pure-attack detection window**:
+A detection window with attacker fraction equal to one.
+_Avoid_: Using the entire attacker dataset for testing
+
+**Attacker test pool**:
+Attacker queries eligible for forming evaluation windows under a particular test protocol.
+_Avoid_: All queries in every detection window, attack training examples
+
+**Reference-only learning**:
+Learning reference-dependent representations, standardization, and weights from benign data without attacker examples.
+_Avoid_: Supervised attack classification, attack-informed kernel learning
+
+**Primary benchmark**:
+A comparison of LOTTERY and the existing MMD detectors using a common held-out test protocol.
+_Avoid_: Comparing results from different test splits as matched results
+
+**Reference-only data-efficiency experiment**:
+A separate experiment investigating the data-capacity benefit of not requiring attacker examples for learning.
+_Avoid_: Combining its results with the matched primary benchmark
+
+**Suspicious detection window**:
+A window that produces statistical evidence of a departure from benign traffic; this is not proof of extraction intent.
+_Avoid_: Confirmed attacker, identified malicious query
+
+**Official-code LOTTERY**:
+The upstream implementation's version of the detector, retaining its statistical formula and explicitly documenting experimental settings.
+_Avoid_: Assuming it is identical to the paper's mathematical statistic
+
+**Paper-aligned LOTTERY**:
+A separately identified detector implementing the mathematical formulation described in the LOTTERY paper.
+_Avoid_: Silently replacing the official-code variant
