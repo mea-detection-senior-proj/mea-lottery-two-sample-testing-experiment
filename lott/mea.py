@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ProcessPoolExecutor
 import csv
 from dataclasses import asdict, dataclass
 from hashlib import sha256
@@ -35,9 +36,12 @@ from .mea_weights import (
 
 REFERENCE_PROTOCOL = "lottery-mea-reference-only-v1"
 SMOKE_PROTOCOL = "lottery-mea-smoke-v1"
+EXPANDED_PROTOCOL = "lottery-mea-expanded-reference-only-v1"
 INITIAL_SEEDS = (1, 20, 42)
 INITIAL_SIZES = (200, 500)
 INITIAL_FRACTIONS = (0.0, 0.05, 0.10)
+EXPANDED_SIZES = (20, 50, 100, 200, 500, 1500)
+EXPANDED_FRACTIONS = (0.0, 0.01, 0.05, 0.10, 0.25, 1.0)
 POOLED = "pooled-permutation"
 FIXED = "fixed-benign-percentile"
 
@@ -397,7 +401,23 @@ def per_seed_rates(scores, availability):
     return rates
 
 
-def run_experiment(rows, embeddings, input_identity, config, output, *, plans=None):
+def seed_results(embeddings, plans, config, workers):
+    if workers == 1:
+        for seed, (split, cells) in plans.items():
+            yield seed, evaluate_seed(embeddings, split, cells, config, seed)
+        return
+    with ProcessPoolExecutor(
+        max_workers=workers, initializer=torch.set_num_threads, initargs=(torch.get_num_threads(),)
+    ) as executor:
+        futures = {
+            seed: executor.submit(evaluate_seed, embeddings, split, cells, config, seed)
+            for seed, (split, cells) in plans.items()
+        }
+        for seed, future in futures.items():
+            yield seed, future.result()
+
+
+def run_experiment(rows, embeddings, input_identity, config, output, *, plans=None, workers=1):
     """Write the frozen plan, evaluate its supported conditions and persist outcomes."""
     started = perf_counter()
     embeddings = np.asarray(embeddings)
@@ -406,6 +426,9 @@ def run_experiment(rows, embeddings, input_identity, config, output, *, plans=No
     plans = reference_plan(rows, config) if plans is None else plans
     if set(plans) != set(config.seeds):
         raise ValueError("plan seeds differ from resolved settings")
+    if type(workers) is not int or workers < 1:
+        raise ValueError("seed workers must be a positive integer")
+    workers = min(workers, len(plans))
     preflight = {str(seed): audit_plan(rows, split, cells, config)
                  for seed, (split, cells) in plans.items()}
     output = Path(output)
@@ -419,7 +442,8 @@ def run_experiment(rows, embeddings, input_identity, config, output, *, plans=No
                        json.dumps([asdict(row) for row in rows], ensure_ascii=True).encode()
                    ).hexdigest()},
         "runtime": {"python": platform.python_version(), "numpy": np.__version__,
-                    "torch": torch.__version__, "torch_threads": torch.get_num_threads(),
+                    "torch": torch.__version__, "torch_threads_per_worker": torch.get_num_threads(),
+                    "seed_workers": workers,
                     "platform": platform.platform(), "source_sha256": version_sources},
         "methods": [asdict(VARIANTS[name]) for name in config.methods],
         "rdr_geometry": {"families": list(RDR_NAMES), "landmarks": 0, "knn_k": KNN_K, "lof_k": LOF_K,
@@ -464,10 +488,9 @@ def run_experiment(rows, embeddings, input_identity, config, output, *, plans=No
     write_json(output / "lock.json", manifest)
 
     scores, availability, timing = [], [], {}
-    for seed, (split, cells) in plans.items():
-        seed_scores, seed_availability, diagnostics, elapsed = evaluate_seed(
-            embeddings, split, cells, config, seed
-        )
+    for seed, (seed_scores, seed_availability, diagnostics, elapsed) in seed_results(
+        embeddings, plans, config, workers
+    ):
         for record in (*seed_scores, *seed_availability):
             record["protocol"] = config.protocol
         scores.extend(seed_scores)
@@ -491,11 +514,14 @@ def main():
     parser.add_argument("--embedding-lock", type=Path, help="MEA protocol directory with locked BGE embeddings")
     parser.add_argument("--encoder", default=None, help="optional BGE snapshot path for fresh encoding")
     parser.add_argument("--revision", help="Hugging Face revision for fresh encoding")
-    parser.add_argument("--threads", type=int, default=4, help="PyTorch CPU worker threads")
-    parser.add_argument("--smoke", action="store_true", help="single-seed bounded run on the initial grid")
+    parser.add_argument("--threads", type=int, default=4, help="PyTorch CPU threads per seed worker")
+    parser.add_argument("--workers", type=int, default=1, help="number of independent seed workers")
+    grid = parser.add_mutually_exclusive_group()
+    grid.add_argument("--smoke", action="store_true", help="single-seed bounded run on the initial grid")
+    grid.add_argument("--expanded", action="store_true", help="reference-only extended query-budget grid")
     options = parser.parse_args()
-    if options.threads < 1:
-        parser.error("--threads must be positive")
+    if min(options.threads, options.workers) < 1:
+        parser.error("--threads and --workers must be positive")
     torch.set_num_threads(options.threads)
     rows = load_rows(options.benign, options.attack)
     if options.embedding_lock is not None:
@@ -506,10 +532,28 @@ def main():
         embeddings, input_identity = encode_embeddings(
             rows, model_path=options.encoder, revision=options.revision
         )
-    config = (Experiment(protocol=SMOKE_PROTOCOL, seeds=(1,), test_draws=3, permutations=39,
-                         calibration_draws=39)
-              if options.smoke else Experiment())
-    run_experiment(rows, embeddings, input_identity, config, options.output)
+    if options.smoke:
+        config = Experiment(protocol=SMOKE_PROTOCOL, seeds=(1,), test_draws=3, permutations=39,
+                            calibration_draws=39)
+    elif options.expanded:
+        config = Experiment(protocol=EXPANDED_PROTOCOL, sizes=EXPANDED_SIZES,
+                            fractions=EXPANDED_FRACTIONS, minimum_one=True)
+    else:
+        config = Experiment()
+    run_experiment(rows, embeddings, input_identity, config, options.output, workers=options.workers)
+    if options.expanded:
+        from .mea_report import generate_report
+
+        generate_report(options.output, comparison_notes=(
+            "The Phase 1 reference-only and paired benchmarks reached no common all-seed target at "
+            "200 or 500 queries. The expanded reference-only study retains the 40:10:50 benign "
+            "reference allocation and uses its own protocol identity.",
+            "Paper-aligned precision and sensitivity weighting require more calibration rows than "
+            "the evaluated window size. Under this allocation they are unavailable at 1,500 queries. "
+            "Paper-aligned equal weights remain eligible.",
+            "The archived MMD comparator covers only the locked Phase 1B windows. "
+            "The expanded study reports LOTTERY outcomes on its reference-only windows.",
+        ))
 
 
 if __name__ == "__main__":

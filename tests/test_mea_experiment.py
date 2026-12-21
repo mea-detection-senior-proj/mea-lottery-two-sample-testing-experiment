@@ -10,7 +10,10 @@ import unittest
 import numpy as np
 import torch
 
-from lott.mea import FIXED, POOLED, Experiment, reference_plan, run_experiment
+from lott.mea import (
+    EXPANDED_FRACTIONS, EXPANDED_PROTOCOL, EXPANDED_SIZES, FIXED, POOLED,
+    Experiment, reference_plan, run_experiment,
+)
 from lott.mea_data import TrafficRow
 
 
@@ -52,11 +55,11 @@ class ExperimentTest(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
 
-    def run_fixture(self, name, *, features=None, config=None):
+    def run_fixture(self, name, *, features=None, config=None, workers=1):
         target = self.root / name
         rates = run_experiment(
             self.rows, self.features if features is None else features, {"encoder": "fixture"},
-            self.config if config is None else config, target,
+            self.config if config is None else config, target, workers=workers,
         )
         return target, rates
 
@@ -131,6 +134,39 @@ class ExperimentTest(unittest.TestCase):
                 self.assertIn("distinct holdout rows", item["reason"])
             else:
                 self.assertTrue(item["supported"], item["reason"])
+
+    def test_expanded_grid_distinguishes_exact_duplicate_and_minimum_one_cases(self):
+        config = replace(self.config, protocol=EXPANDED_PROTOCOL, seeds=(1,), sizes=EXPANDED_SIZES,
+                         fractions=EXPANDED_FRACTIONS, minimum_one=True)
+        _, planned = reference_plan(self.rows, config)[1]
+        cells = {(cell.size, cell.condition): cell for cell in planned}
+        self.assertEqual(len(cells), 6 * 7)
+        self.assertIn("not exactly representable", cells[20, "0.01"].reason)
+        self.assertEqual(cells[20, "0.05"].attack_count, 1)
+        self.assertIn("duplicate", cells[20, "minimum-one"].reason)
+        single = cells[50, "minimum-one"]
+        self.assertIsNone(single.requested_fraction)
+        self.assertEqual(single.actual_fraction, 1 / 50)
+        self.assertTrue(np.all(np.sum(single.windows >= 360, axis=-1) == 1))
+        self.assertIn("test capacity", cells[1500, "1"].reason)
+
+    def test_paper_equal_remains_available_above_weight_calibration_capacity(self):
+        config = replace(self.config, seeds=(1,), sizes=(40,),
+                         methods=("paper-lottery-equal", "paper-lottery-precision", "paper-lottery-sensitivity"))
+        _, rates = self.run_fixture("weight_capacity", config=config)
+        for row in rates:
+            if row["method"] == "paper-lottery-equal":
+                self.assertTrue(row["supported"])
+            else:
+                self.assertFalse(row["supported"])
+                self.assertIn("capacity", row["reason"].lower())
+
+    def test_parallel_seeds_preserve_complete_window_results(self):
+        config = replace(self.config, sizes=(5,), calibration_draws=5)
+        serial, expected = self.run_fixture("serial", config=config)
+        parallel, observed = self.run_fixture("parallel", config=config, workers=2)
+        self.assertEqual(expected, observed)
+        self.assertEqual(read_scores(serial), read_scores(parallel))
 
 
 if __name__ == "__main__":

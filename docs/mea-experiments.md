@@ -89,3 +89,17 @@ At 500 queries and 10% attacker traffic, the paired comparison produced the foll
 These are paired descriptive results on development-exposed traffic. Each method is shown at its own measured FPR. Several LOTTERY variants fit without attacker examples, while the Deep Kernel baseline uses both development labels. The results quantify that comparison on the shared windows and leave independent confirmation to a new dataset or evaluation protocol.
 
 [Cell rates](results/lottery-mea/phase-1b/cells.csv) · [Paired differences](results/lottery-mea/phase-1b/paired_overall.csv) · [Minimum effective windows](results/lottery-mea/phase-1b/minimum_windows.csv) · [Measured FPR](results/lottery-mea/phase-1b/measured_fpr.png) · [Measured TPR](results/lottery-mea/phase-1b/measured_tpr.png)
+
+## Reproduce the expanded reference-only study
+
+```sh
+python -m lott.mea \
+  --benign ../mmd-llm-mea-detection/data/model_leeching/normal/queries.jsonl \
+  --attack ../mmd-llm-mea-detection/data/model_leeching/attacker/queries.jsonl \
+  --embedding-lock ../mmd-llm-mea-detection/artifacts/model_leeching_calibration_80_20_b_rerun_v1/protocol \
+  --output .scratch/lottery-mea/runs/phase-2 --expanded --workers 3 --threads 4
+```
+
+The expanded study uses windows of 20, 50, 100, 200, 500, and 1,500 queries with requested attacker fractions of 0%, 1%, 5%, 10%, 25%, and 100%. It adds a one-attacker window when that count is distinct from every exact nominal condition. The audit lists nonrepresentable fractions and duplicate one-attacker conditions with a reason. At 20 queries, one attacker is already the exact 5% condition. At 50 queries, the separate one-attacker condition realizes 2%.
+
+The retained 40:10:50 split provided 798, 791, and 787 benign calibration rows for seeds 1, 20, and 42. Paper-aligned precision and sensitivity weighting require more calibration rows than the window size. Those methods are unavailable at 1,500 queries. Paper-aligned equal weights and the official variants remain eligible. The independent seed workers use the same sampling streams and preserve the output order of a serial run. Omit `--workers` for serial evaluation. The reports for this protocol contain LOTTERY results on its own windows.
