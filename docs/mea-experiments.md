@@ -114,6 +114,6 @@ The expanded run emitted 285,600 decisions across 1,428 supported cells. The rem
 | 25% attacker traffic | Fixed threshold | 100 | 98.3% | 3.3% |
 | 10% attacker traffic | Pooled permutation | 1,500 | 100.0% | 1.3% |
 
-No method and decision rule met both targets across all three seeds at 1% or 5%, or for any distinct one-attacker condition. The minimum-window table records the smallest supported window that passed in each seed and across all seeds. These are measured results on the tested grid and finite pools.
+No method and decision rule met both targets across all three seeds at 1% or 5%, or for any distinct one-attacker condition. The minimum-window table records the smallest supported window that passed in each seed and across all seeds. The 200- and 500-query conditions that overlap Phase 1A reuse its window membership and produced identical scores and decisions. These are measured results on the tested grid and finite pools.
 
 [Cell rates](results/lottery-mea/phase-2/cells.csv) · [Per-seed rates and availability](results/lottery-mea/phase-2/per_seed.csv) · [Minimum effective windows](results/lottery-mea/phase-2/minimum_windows.csv) · [Measured FPR](results/lottery-mea/phase-2/measured_fpr.png) · [Measured TPR](results/lottery-mea/phase-2/measured_tpr.png)
