@@ -26,7 +26,7 @@ from .mea_statistics import (
     MEAN_OF_SQUARES, MEAN_OF_SUMS, SQUARED_MEANS, ScorePool,
     pooled_components, pooled_decision,
 )
-from .mea_weights import OFFICIAL_METHODS, official_weights, perturb_calibration
+from .mea_weights import OFFICIAL_METHODS, PAPER_METHODS, official_weights, paper_weights, perturb_calibration
 
 
 REFERENCE_PROTOCOL = "lottery-mea-reference-only-v1"
@@ -54,7 +54,8 @@ VARIANTS = {
         Variant(OFFICIAL_UNWEIGHTED, MEAN_OF_SUMS, "equal", "LoTT"),
         *(Variant(name, MEAN_OF_SQUARES, key, "LoTTWithSelection")
           for key, name in OFFICIAL_METHODS.items()),
-        Variant("paper-lottery-equal", SQUARED_MEANS, "equal", "Sections 4.3–5", True),
+        *(Variant(name, SQUARED_MEANS, key, "Sections 4.3–5", True)
+          for key, name in PAPER_METHODS.items()),
     )
 }
 
@@ -110,7 +111,9 @@ def write_json(path, value):
 
 
 def write_csv(path, rows, fields=()):
-    columns = tuple(dict.fromkeys((*fields, *(key for row in rows for key in row))))
+    columns = dict.fromkeys(fields)
+    for row in rows:
+        columns.update(dict.fromkeys(row))
     with path.open("w", encoding="utf-8", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=columns)
         writer.writeheader()
@@ -202,35 +205,51 @@ def audit_plan(rows, split, cells, config):
     }
 
 
-def calibration_weights(fitted, calibration, config, seed, diagnostics):
-    """Fit official weights once. The same values serve every window size."""
+def calibration_weights(fitted, calibration, paper_std, config, seed, diagnostics):
+    """Fit official weights once and paper weights by declared window size."""
+    selected = [VARIANTS[name] for name in config.methods]
+    official_selected = any(method.formula == MEAN_OF_SQUARES for method in selected)
+    paper_selected = any(method.paper for method in selected)
     weight_info = {}
-    if any(VARIANTS[name].formula == MEAN_OF_SQUARES for name in config.methods):
+    if official_selected or paper_selected:
         raw = fitted.raw_scores(calibration)
         perturbed_raw = None
-        if any(VARIANTS[name].weighting == "sensitivity" for name in config.methods):
+        if any(method.weighting == "sensitivity" for method in selected):
             perturbed = perturb_calibration(calibration, seed=seed, scale=config.perturbation_scale)
             try:
                 perturbed_raw = fitted.raw_scores(perturbed)
             except UnsupportedDetector as exc:
                 diagnostics["perturbation_error"] = str(exc)
+    if official_selected:
         weight_info = official_weights(
             raw, seed=seed, resamples=config.weight_resamples, perturbed_raw=perturbed_raw,
             perturbation_scale=config.perturbation_scale,
         )
+    if paper_selected:
+        mean = np.asarray(fitted.diagnostics["calibration_mean"])
+        clean_standardized = (raw - mean) / paper_std
+        perturbed_standardized = None if perturbed_raw is None else (perturbed_raw - mean) / paper_std
     by_size = {}
     for size in config.sizes:
         by_size[size] = {}
-        for name in config.methods:
-            method = VARIANTS[name]
-            if method.formula == MEAN_OF_SQUARES:
+        if paper_selected:
+            paper_weight_info = paper_weights(
+                clean_standardized, size, seed=seed, resamples=config.weight_resamples,
+                perturbed_standardized=perturbed_standardized, perturbation_scale=config.perturbation_scale,
+            )
+        for method in selected:
+            name = method.name
+            if method.paper:
+                result = paper_weight_info[method.weighting]
+                diagnostics["methods"].setdefault(name, {})[str(size)] = result.diagnostics
+            elif method.formula == MEAN_OF_SQUARES:
                 result = weight_info[method.weighting]
-                by_size[size][name] = (result.weights, result.reason)
-                diagnostics["methods"].setdefault(name, result.diagnostics)
+                diagnostics["methods"][name] = result.diagnostics
             else:
-                weights = np.ones(len(RDR_NAMES), dtype=float)
-                by_size[size][name] = (None if method.formula == MEAN_OF_SUMS else weights, None)
-                diagnostics["methods"].setdefault(name, {"weights": weights.tolist()})
+                by_size[size][name] = (None, None)
+                diagnostics["methods"][name] = {"implicit_unit_coefficients": list(RDR_NAMES)}
+                continue
+            by_size[size][name] = (result.weights, result.reason)
     return by_size
 
 
@@ -254,7 +273,7 @@ def evaluate_seed(embeddings, split, cells, config, seed):
         paper_scale = (std + SCALE_FLOOR) / paper_std
         diagnostics.update({"paper_calibration_std": paper_std.tolist(), "paper_standardization_ddof": 1})
         hold_pool = ScorePool(fitted.score(embeddings[split.holdout]), paper_scale=paper_scale)
-        weights_by_size = calibration_weights(fitted, calibration, config, seed, diagnostics)
+        weights_by_size = calibration_weights(fitted, calibration, paper_std, config, seed, diagnostics)
     except UnsupportedDetector as exc:
         invalid = str(exc)
         diagnostics.update(exc.diagnostics)
@@ -289,7 +308,7 @@ def evaluate_seed(embeddings, split, cells, config, seed):
             )
             observed, null = pooled_components(
                 hold_pool, observed_pool,
-                rng=stream(seed, 1, cell.size, cell.attack_count, ordinal),
+                rng=stream(seed, 1, cell.size, ordinal),
                 n_permutations=config.permutations,
             )
             for method, (identity, weights) in runnable.items():
@@ -361,7 +380,7 @@ def run_experiment(rows, embeddings, input_identity, config, output, *, plans=No
             "group_split": "[seed]",
             "reference_split": f"[seed, {SEED_REFERENCE_SPLIT}]",
             "new_test_draws": f"[seed, {SEED_WINDOWS}, size, attack_count]",
-            "pooled_permutation": "[seed, 1, size, attack_count, window_id]",
+            "pooled_permutation": "[seed, 1, size, window_id] shared across conditions",
             "engine": "PCG64 with NumPy SeedSequence",
         },
         "draw_policy": "distinct rows within a window; dependent finite-pool resampling across windows",
@@ -391,6 +410,8 @@ def run_experiment(rows, embeddings, input_identity, config, output, *, plans=No
         seed_scores, seed_availability, diagnostics, elapsed = evaluate_seed(
             embeddings, split, cells, config, seed
         )
+        for record in (*seed_scores, *seed_availability):
+            record["protocol"] = config.protocol
         scores.extend(seed_scores)
         availability.extend(seed_availability)
         timing[str(seed)] = elapsed
@@ -398,7 +419,7 @@ def run_experiment(rows, embeddings, input_identity, config, output, *, plans=No
     rates = per_seed_rates(scores, availability)
     for filename, records in (("scores.csv", scores), ("availability.csv", availability),
                               ("per_seed.csv", rates)):
-        write_csv(output / filename, [{**record, "protocol": config.protocol} for record in records],
+        write_csv(output / filename, records,
                   fields=("protocol", "seed", "window_size", "condition", "method", "decision"))
     write_json(output / "timing.json", {"seeds": timing, "total_seconds": perf_counter() - started})
     return rates
