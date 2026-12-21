@@ -5,6 +5,9 @@ import unittest
 
 import numpy as np
 
+from lott.mea_statistics import (
+    MEAN_OF_SQUARES, SQUARED_MEANS, ScorePool, pooled_components, pooled_decision,
+)
 from lott.mea_weights import (
     OFFICIAL_WEIGHT_STREAM,
     PAPER_WEIGHT_STREAM,
@@ -125,6 +128,34 @@ class PaperWeightsTest(unittest.TestCase):
         degenerate = paper_weights(clean, 5, seed=1, perturbed_standardized=clean + 1)
         self.assertIn("near-zero uncertainty variance", degenerate["precision"].reason)
         self.assertIsNone(degenerate["sensitivity"].weights)
+
+
+    def test_frozen_weights_produce_the_declared_pooled_formulas_and_decisions(self):
+        class DrawHoldout:
+            def choice(self, pool_size, size, **kwargs):
+                return np.arange(size)
+
+        clean = np.arange(40.0).reshape(10, 4)
+        perturbed = clean + [1, 2, 3, 4]
+        holdout = ScorePool([[-1, 0, 0, 0], [1, 0, 0, 0]])
+        window = ScorePool([[2, 0, 0, 0], [0, 0, 0, 0]])
+        observed, null = pooled_components(holdout, window, rng=DrawHoldout(), n_permutations=19)
+        paper = paper_weights(clean, 2, seed=1, perturbed_standardized=perturbed)
+        official = official_weights(clean, seed=1, perturbed_raw=perturbed)
+        for schemes, formula, align_to_paper in (
+            (paper, SQUARED_MEANS, True),
+            (official, MEAN_OF_SQUARES, False),
+        ):
+            for name, scheme in schemes.items():
+                with self.subTest(formula=formula, scheme=name):
+                    weights = scheme.weights
+                    observed_score = observed.statistic(formula, weights)
+                    null_scores = null.statistic(formula, weights)
+                    decision = pooled_decision(observed_score, null_scores, paper=align_to_paper)
+                    self.assertEqual(observed_score, weights[0] * (1 if align_to_paper else 2))
+                    np.testing.assert_array_equal(null_scores, np.repeat(0 if align_to_paper else weights[0], 19))
+                    self.assertEqual(decision["p_value"], 0.05)
+                    self.assertEqual(decision["reject"], align_to_paper)
 
 
 if __name__ == "__main__":
