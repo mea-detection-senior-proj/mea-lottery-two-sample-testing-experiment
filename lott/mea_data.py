@@ -19,6 +19,8 @@ SEED_REFERENCE_SPLIT = 7129
 SEED_WINDOWS = 1103
 LABELS = ("benign", "attack")
 REFERENCE_PARTS = ("train", "calibration", "holdout")
+LEGACY_ATTACK_SELECTION = "grouped-80-20-test-only"
+FULL_ATTACK_SELECTION = "grouped-80-20-plus-attacker-only-development-groups"
 
 
 @dataclass(frozen=True)
@@ -144,12 +146,17 @@ def _group_rows(rows):
     return list(groups.values()), retained, texts, contexts, ambiguous, reasons
 
 
-def split_reference(rows, seed, *, reference_fractions=REFERENCE_FRACTIONS, locked_test=None):
+def split_reference(rows, seed, *, reference_fractions=REFERENCE_FRACTIONS, locked_test=None,
+                    full_attacker_pool=False):
     """Shuffle intact groups into 80/20 sides, then target benign row shares within development.
 
     An optional lock supplies the ordered benign and attack test positions. These must
     equal the test membership reproduced from the grouped 80/20 comparator policy.
+    Full-pool evaluation is a separate opt-in: it preserves the original allocation
+    before promoting whole attacker-only development groups in allocation order.
     """
+    if full_attacker_pool and locked_test is not None:
+        raise ValueError("Full-pool attacker evaluation is incompatible with a locked test partition")
     fractions = np.asarray(reference_fractions, dtype=float)
     if (
         fractions.shape != (3,) or not np.isfinite(fractions).all()
@@ -177,6 +184,58 @@ def split_reference(rows, seed, *, reference_fractions=REFERENCE_FRACTIONS, lock
         assigned += n_benign
         counts[name] += n_benign
     allocations["test"] = test
+
+    expansion = None
+    if full_attacker_pool:
+        legacy_membership = {part: list(members) for part, members in allocations.items()}
+        legacy_attack = [i for group in test for i in group if rows[i].label == "attack"]
+        promoted, linked = [], []
+        for part in REFERENCE_PARTS:
+            remaining = []
+            for group in allocations[part]:
+                attack_rows = [i for i in group if rows[i].label == "attack"]
+                if attack_rows and len(attack_rows) == len(group):
+                    promoted.append({"from": part, "group": group, "attack_rows": attack_rows})
+                else:
+                    remaining.append(group)
+                    if attack_rows:
+                        linked.append({"partition": part, "group": group, "attack_rows": attack_rows,
+                                       "reason": "group contains retained benign reference rows"})
+            allocations[part] = remaining
+        test = [*test, *(item["group"] for item in promoted)]
+        allocations["test"] = test
+        removed = {
+            "cross_label_ambiguous": [i for i, row in enumerate(rows) if texts[i] in ambiguous],
+            "same_label_duplicate": [i for i, row in enumerate(rows) if texts[i] not in ambiguous
+                                     and retained[(row.label, texts[i])] != i],
+        }
+        excluded_by_reason = {reason: sum(rows[i].label == "attack" for i in positions)
+                              for reason, positions in removed.items()}
+        promoted_rows = sum(len(item["attack_rows"]) for item in promoted)
+        linked_rows = sum(len(item["attack_rows"]) for item in linked)
+        retained_attack = sum(rows[i].label == "attack" for i in retained.values())
+        expanded_attack = len(legacy_attack) + promoted_rows
+        raw_attack = sum(row.label == "attack" for row in rows)
+        if retained_attack != expanded_attack + linked_rows or raw_attack != retained_attack + sum(excluded_by_reason.values()):
+            raise ValueError("Attacker promotion did not conserve raw and retained rows")
+        expansion = {
+            "raw_attack_rows": raw_attack,
+            "retained_attack_rows": retained_attack,
+            "legacy_test_attack_rows": len(legacy_attack),
+            "promoted_attack_rows": promoted_rows,
+            "eligible_test_attack_rows": expanded_attack,
+            "excluded_linked_attack_rows": linked_rows,
+            "excluded_raw_attack_rows": sum(excluded_by_reason.values()),
+            "excluded_attack_rows_by_reason": {**excluded_by_reason, "linked_benign_reference": linked_rows},
+            "legacy_group_counts": {part: len(members) for part, members in legacy_membership.items()},
+            "legacy_group_membership": legacy_membership,
+            "promoted_groups": promoted,
+            "excluded_linked_groups": linked,
+            "removed_raw_row_positions": removed,
+            "promoted_group_count": len(promoted),
+            "excluded_linked_group_count": len(linked),
+            "no_expansion": not promoted,
+        }
 
     def row_positions(members, label):
         return np.array([i for group in members for i in group if rows[i].label == label], dtype=np.int64)
@@ -225,11 +284,19 @@ def split_reference(rows, seed, *, reference_fractions=REFERENCE_FRACTIONS, lock
         "total_groups": len(groups),
         "rows": {**counts, "benign_test": len(test_rows["benign"]), "attack_test": len(test_rows["attack"])},
         "eligible_development_benign": development_benign,
-        "ignored_development_attack": sum(rows[i].label == "attack" for group in development for i in group),
+        "ignored_development_attack": sum(rows[i].label == "attack"
+                                          for part in REFERENCE_PARTS for group in allocations[part] for i in group),
         "group_membership": membership,
         "group_audit_disjoint": True,
         "tested_locked_membership": locked_test is not None,
+        "attacker_selection_policy": FULL_ATTACK_SELECTION if full_attacker_pool else LEGACY_ATTACK_SELECTION,
     }
+    if expansion is not None:
+        audit["attacker_pool_expansion"] = expansion
+        if len(test_rows["attack"]) != expansion["eligible_test_attack_rows"] or not np.array_equal(
+            test_rows["attack"][:len(legacy_attack)], np.asarray(legacy_attack, dtype=np.int64)
+        ):
+            raise ValueError("Expanded attacker test order does not preserve original eligibility")
     return Split(
         *(row_positions(allocations[part], "benign") for part in REFERENCE_PARTS),
         test_rows["benign"], test_rows["attack"], audit,
@@ -455,6 +522,7 @@ def encode_embeddings(rows, *, model_path=None, revision=None, device="cpu", bat
     return embeddings, {
         "embedding_source": "frozen-encoder",
         "encoder": {**identity, "model": model, "revision": revision, "normalize": True, "prefix": ""},
+        "encoding_device": str(device),
         "dataset_rows_sha256": row_fingerprint(rows),
         "embedding_sha256": hashlib.sha256(embeddings.tobytes()).hexdigest(),
     }

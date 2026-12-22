@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 from concurrent.futures import ProcessPoolExecutor
 import csv
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -16,7 +16,7 @@ import numpy as np
 import torch
 
 from .mea_data import (
-    SEED_REFERENCE_SPLIT, SEED_WINDOWS, draw_windows, encode_embeddings,
+    FULL_ATTACK_SELECTION, LEGACY_ATTACK_SELECTION, SEED_REFERENCE_SPLIT, SEED_WINDOWS, draw_windows, encode_embeddings,
     load_locked_embeddings, load_rows, split_reference, window_conditions,
 )
 from .mea_detector import (
@@ -37,6 +37,7 @@ from .mea_weights import (
 REFERENCE_PROTOCOL = "lottery-mea-reference-only-v1"
 SMOKE_PROTOCOL = "lottery-mea-smoke-v1"
 EXPANDED_PROTOCOL = "lottery-mea-expanded-reference-only-v1"
+FULL_ATTACKER_PROTOCOL = "lottery-mea-expanded-full-attacker-v1"
 INITIAL_SEEDS = (1, 20, 42)
 INITIAL_SIZES = (200, 500)
 INITIAL_FRACTIONS = (0.0, 0.05, 0.10)
@@ -103,6 +104,8 @@ class Experiment:
             raise ValueError("invalid alpha or weight resample count")
         if not np.isfinite(self.perturbation_scale) or self.perturbation_scale <= 0:
             raise ValueError("perturbation scale must be positive and finite")
+        if self.protocol == FULL_ATTACKER_PROTOCOL and tuple(self.reference_fractions) != (0.4, 0.1, 0.5):
+            raise ValueError("Full-pool evaluation must preserve the 40:10:50 reference allocation")
 
 
 def digest_array(values):
@@ -134,7 +137,8 @@ def stream(seed, purpose, *keys):
 def reference_plan(rows, config):
     plans = {}
     for seed in config.seeds:
-        split = split_reference(rows, seed, reference_fractions=config.reference_fractions)
+        split = split_reference(rows, seed, reference_fractions=config.reference_fractions,
+                                full_attacker_pool=config.protocol == FULL_ATTACKER_PROTOCOL)
         cells = tuple(
             cell
             for size in config.sizes
@@ -218,6 +222,15 @@ def audit_plan(rows, split, cells, config):
             }
             for size in config.sizes
         },
+        "conditions": [
+            {**cell_metadata(None, cell), "reason": cell.reason,
+             "benign_test_capacity": None if cell.attack_count is None else len(split.benign_test) >= cell.size - cell.attack_count,
+             "attacker_test_capacity": None if cell.attack_count is None else len(split.attack_test) >= cell.attack_count,
+             "paper_weight_capacity": len(split.calibration) > cell.size,
+             "fixed_threshold_capacity": len(split.holdout) >= cell.size,
+             "pooled_permutation_capacity": len(split.holdout) > 0}
+            for cell in cells
+        ],
     }
 
 
@@ -435,6 +448,23 @@ def verify_supplied_plans(rows, plans, config):
     verified = {}
     for seed in config.seeds:
         supplied, cells = plans[seed]
+        full = config.protocol == FULL_ATTACKER_PROTOCOL
+        if full:
+            canonical, canonical_cells = reference_plan(rows, replace(config, seeds=(seed,)))[seed]
+            if supplied.audit != canonical.audit:
+                raise ValueError(f"Seed {seed} supplied audit disagrees with the canonical full-pool grouped split")
+            for name in ("train", "calibration", "holdout", "benign_test", "attack_test"):
+                provided = np.asarray(getattr(supplied, name))
+                if provided.dtype.kind not in "iu" or not np.array_equal(provided, getattr(canonical, name)):
+                    raise ValueError(f"Seed {seed} supplied {name} disagrees with the canonical full-pool grouped split")
+            audit_plan(rows, canonical, cells, config)
+            for cell, expected in zip(cells, canonical_cells):
+                if cell.windows is not None and not np.array_equal(cell.windows, expected.windows):
+                    raise ValueError(f"Seed {seed} supplied windows disagree with the full-pool seeded design")
+            verified[seed] = (canonical, canonical_cells)
+            continue
+        if supplied.audit.get("attacker_selection_policy") == FULL_ATTACK_SELECTION:
+            raise ValueError("Full-pool plan is incompatible with a legacy or matched protocol")
         canonical = split_reference(
             rows, seed, reference_fractions=config.reference_fractions,
             locked_test={"benign": supplied.benign_test, "attack": supplied.attack_test},
@@ -486,6 +516,7 @@ def run_experiment(rows, embeddings, input_identity, config, output, *, plans=No
                        for p in sorted(Path(__file__).parent.glob("*.py"))}
     manifest = {
         "settings": asdict(config),
+        "attacker_selection_policy": FULL_ATTACK_SELECTION if config.protocol == FULL_ATTACKER_PROTOCOL else LEGACY_ATTACK_SELECTION,
         "inputs": {**input_identity, "aligned_embedding_sha256": digest_array(embeddings),
                    "row_manifest_sha256": sha256(
                        json.dumps([asdict(row) for row in rows], ensure_ascii=True).encode()
@@ -553,6 +584,18 @@ def run_experiment(rows, embeddings, input_identity, config, output, *, plans=No
         write_csv(output / filename, records,
                   fields=("protocol", "seed", "window_size", "condition", "method", "decision"))
     write_json(output / "timing.json", {"seeds": timing, "total_seconds": perf_counter() - started})
+    if config.protocol == FULL_ATTACKER_PROTOCOL:
+        from .mea_report import generate_report
+
+        generate_report(output, comparison_notes=(
+            "Full-pool evaluation preserves the legacy benign allocation and promotes only whole "
+            "eligible attacker-only development groups. Mixed groups remain on their original side. "
+            "Audit details and actual seed-level capacity are recorded in split_audit.json and preflight.json.",
+            "Paper-aligned precision and sensitivity weighting require more benign calibration rows "
+            "than the window size; availability is recorded separately for each condition and method.",
+            "Attack-containing windows are newly sampled; this is not a paired mixed-window "
+            "contrast or a matched MMD benchmark.",
+        ))
     return rates
 
 
@@ -564,14 +607,24 @@ def main():
     parser.add_argument("--embedding-lock", type=Path, help="MEA protocol directory with locked BGE embeddings")
     parser.add_argument("--encoder", default=None, help="optional BGE snapshot path for fresh encoding")
     parser.add_argument("--revision", help="Hugging Face revision for fresh encoding")
+    parser.add_argument("--encoder-device", choices=("cpu", "cuda"), default="cpu",
+                        help="device for fresh BGE encoding only; LOTTERY scoring stays on CPU")
     parser.add_argument("--threads", type=int, default=4, help="PyTorch CPU threads per seed worker")
     parser.add_argument("--workers", type=int, default=1, help="number of independent seed workers")
     grid = parser.add_mutually_exclusive_group()
     grid.add_argument("--smoke", action="store_true", help="single-seed bounded run on the initial grid")
     grid.add_argument("--expanded", action="store_true", help="reference-only extended query-budget grid")
+    parser.add_argument("--full-attacker-pool", action="store_true",
+                        help="opt-in expanded evaluation promoting eligible attacker-only development groups")
     options = parser.parse_args()
     if min(options.threads, options.workers) < 1:
         parser.error("--threads and --workers must be positive")
+    if options.full_attacker_pool and (not options.expanded or options.embedding_lock is not None):
+        parser.error("--full-attacker-pool requires --expanded and is incompatible with --embedding-lock")
+    if options.embedding_lock is not None and options.encoder_device != "cpu":
+        parser.error("--encoder-device cuda is only used for fresh encoding, not a locked embedding bank")
+    if options.encoder_device == "cuda" and not torch.cuda.is_available():
+        parser.error("CUDA is unavailable in this Python environment; use CUDA-enabled PyTorch or --encoder-device cpu")
     torch.set_num_threads(options.threads)
     rows = load_rows(options.benign, options.attack)
     if options.embedding_lock is not None:
@@ -580,18 +633,18 @@ def main():
         )
     else:
         embeddings, input_identity = encode_embeddings(
-            rows, model_path=options.encoder, revision=options.revision
+            rows, model_path=options.encoder, revision=options.revision, device=options.encoder_device
         )
     if options.smoke:
         config = Experiment(protocol=SMOKE_PROTOCOL, seeds=(1,), test_draws=3, permutations=39,
                             calibration_draws=39)
     elif options.expanded:
-        config = Experiment(protocol=EXPANDED_PROTOCOL, sizes=EXPANDED_SIZES,
+        config = Experiment(protocol=FULL_ATTACKER_PROTOCOL if options.full_attacker_pool else EXPANDED_PROTOCOL, sizes=EXPANDED_SIZES,
                             fractions=EXPANDED_FRACTIONS, minimum_one=True)
     else:
         config = Experiment()
     run_experiment(rows, embeddings, input_identity, config, options.output, workers=options.workers)
-    if options.expanded:
+    if options.expanded and not options.full_attacker_pool:
         from .mea_report import generate_report
 
         generate_report(options.output, comparison_notes=(

@@ -6,6 +6,8 @@ The detector scores whole windows for departures from a benign reference distrib
 
 Use Python 3.10 or later and install the repository requirements. The MEA runner also requires NumPy 1.22 or later. Reporting uses Matplotlib. If using the verified comparator embedding bank, the run needs no model download. For fresh embeddings, install `sentence-transformers` and supply the benchmark's verified local snapshot with `--encoder` or an explicit immutable BGE model revision with `--revision`. Fresh encodings have their own input identities.
 
+The local snapshot can be stored at `models/bge-small-en-v1.5` (ignored by Git). Use `--encoder models/bge-small-en-v1.5 --encoder-device cuda` to accelerate fresh embeddings with a CUDA-enabled PyTorch environment. On this workstation, the sibling MEA `.venv/Scripts/python.exe` already has CUDA-enabled PyTorch. The default `--encoder-device cpu` preserves the previous behavior; the selected encoding device is recorded in the input lock. LOTTERY geometry, scoring, and permutation testing still run on CPU, and locked embedding runs have no encoding step. GPU and CPU fresh encodings are not assumed to be bitwise identical.
+
 Run these commands from the repository root with the existing MEA checkout at `../mmd-llm-mea-detection`. Substitute paths if the dataset and comparator files are elsewhere. Each run requires a new output directory.
 
 ```sh
@@ -117,3 +119,82 @@ The expanded run emitted 285,600 decisions across 1,428 supported cells. The rem
 No method and decision rule met both targets across all three seeds at 1% or 5%, or for any distinct one-attacker condition. The minimum-window table records the smallest supported window that passed in each seed and across all seeds. The 200- and 500-query conditions that overlap Phase 1A reuse its window membership and produced identical scores and decisions. These are measured results on the tested grid and finite pools.
 
 [Cell rates](results/lottery-mea/phase-2/cells.csv) · [Per-seed rates and availability](results/lottery-mea/phase-2/per_seed.csv) · [Minimum effective windows](results/lottery-mea/phase-2/minimum_windows.csv) · [Measured FPR](results/lottery-mea/phase-2/measured_fpr.png) · [Measured TPR](results/lottery-mea/phase-2/measured_tpr.png)
+
+## Full-pool attacker evaluation (MeaeQ SST-2)
+
+The opt-in `lottery-mea-expanded-full-attacker-v1` protocol reproduces the legacy `lottery-mea-expanded-reference-only-v1` grouped allocation first, preserves all four ordered benign partitions, and appends intact eligible attacker-only development groups to the ordered legacy attacker test pool. Mixed-label development groups stay on the reference side. The matched protocol and `--embedding-lock` cannot be used with `--full-attacker-pool`. This is a capacity study, not a change to LOTTERY's geometry, weighting, thresholds or permutation rules.
+
+From the repository root (PowerShell), choose fresh output names for every reproduction:
+
+```powershell
+$python = "..\mmd-llm-mea-detection\.venv\Scripts\python.exe"
+& $python -m unittest discover -s tests
+& $python -m lott.mea `
+  --benign data/Meaeq_SST-2/normal/queries.jsonl `
+  --attack data/Meaeq_SST-2/attacker/queries.jsonl `
+  --encoder models/bge-small-en-v1.5 --encoder-device cuda `
+  --expanded --full-attacker-pool --threads 4 --workers 1 `
+  --output .scratch/lottery-mea/runs/meaeq_full_pool_reproduction_v1
+& $python -m lott.mea_full_pool_report `
+  .scratch/lottery-mea/runs/meaeq_expanded_cuda_v1 `
+  .scratch/lottery-mea/runs/meaeq_full_pool_reproduction_v1 `
+  --output .scratch/lottery-mea/runs/meaeq_full_pool_reproduction_v1/comparison
+```
+
+The comparison refuses controlled status when the ordered row manifest, aligned embedding identity, encoder, settings, runtime, core detector source hashes, benign memberships, reference diagnostics or benign scores/decisions do not match. Float64 diagnostics and scores use relative and absolute tolerance `1e-10`; window positions and decisions must agree exactly. Fresh CUDA encoding is not assumed to match an archived run.
+
+For the first study, the aligned bank was saved in `.scratch/lottery-mea/runs/meaeq_aligned_bank_full_pool_v1` (`aligned.npy`, `identity.json`) and verified bit-for-bit against the historical control's recorded aligned embedding SHA-256 (`8f327fc7e0760abc3a9dc82cd2f9ee1434c568e5e23acab4c00eec9b8db8cd5d`) and dataset-row SHA-256 (`4686ff715f01debc5ca8c686fd70fca4499c99d7ef3f07f92e5eb142f69ac3d2`). Reuse this verified bank without a second encoding via the existing runner seam (Python, with the repository root on the module path):
+
+```python
+from pathlib import Path
+import torch
+from lott.mea import Experiment, EXPANDED_SIZES, EXPANDED_FRACTIONS, FULL_ATTACKER_PROTOCOL, run_experiment
+from lott.mea_data import load_rows
+from lott.mea_full_pool_report import load_verified_aligned_bank, compare_runs
+
+root = Path('.scratch/lottery-mea/runs')
+rows = load_rows('data/Meaeq_SST-2/normal/queries.jsonl', 'data/Meaeq_SST-2/attacker/queries.jsonl')
+embeddings, identity = load_verified_aligned_bank(rows, root/'meaeq_aligned_bank_full_pool_v1')
+torch.set_num_threads(4)
+config = Experiment(protocol=FULL_ATTACKER_PROTOCOL, sizes=EXPANDED_SIZES, fractions=EXPANDED_FRACTIONS, minimum_one=True)
+follow = root/'meaeq_full_pool_bank_reproduction_v1'
+run_experiment(rows, embeddings, identity, config, follow, workers=1)
+compare_runs(root/'meaeq_expanded_cuda_v1', follow, output=follow/'comparison')
+```
+
+If the historical run cannot be verified, preserve it and create a fresh pair using a single validated aligned bank. To prepare a new bank, encode once using `encode_embeddings(rows, model_path='models/bge-small-en-v1.5', device='cuda')` from `lott.mea_data`, save the returned matrix as `aligned.npy` (NumPy `save(..., allow_pickle=False)`) and identity as `identity.json` (add `aligned_embedding_sha256 = digest_array(embeddings)` from `lott.mea`). Save these in a fresh directory. Then run this fallback with fresh control/follow-up/comparison destinations:
+
+```powershell
+& $python -m lott.mea_full_pool_report fresh-pair `
+  --benign data/Meaeq_SST-2/normal/queries.jsonl `
+  --attack data/Meaeq_SST-2/attacker/queries.jsonl `
+  --embedding-bank .scratch/lottery-mea/runs/meaeq_aligned_bank_full_pool_v1 `
+  --control .scratch/lottery-mea/runs/meaeq_fresh_legacy_v1 `
+  --follow-up .scratch/lottery-mea/runs/meaeq_fresh_full_pool_v1 `
+  --output .scratch/lottery-mea/runs/meaeq_fresh_pair_comparison_v1 `
+  --threads 4 --workers 1
+```
+
+The report retains all eligible and ineligible cells, exact composition counts, independently measured benign FPR, attack-window TPR, and each seed's and all-seed minimum evaluated sizes under the joint 90% TPR / 5% FPR endpoint. Compare TPR changes only across mutually supported cells; newly enabled cells have no historical TPR. Attack-containing windows are resampled; the comparison is not a paired mixed-window contrast, matched Deep Kernel benchmark, independent validation or stream error-control study.
+
+### Model Leeching policy limitation
+
+Historical `model_leeching_expanded_cuda_v1` group audits show zero eligible attacker-only development groups in each seed. The historical attacker test pools (1,899 / 1,984 / 1,963 rows) would remain the same under this policy; 8,024 / 7,939 / 7,960 retained development-side attacker rows are linked to benign reference groups. This is an audit-based expectation, not a newly run benchmark, and must be rechecked if the inputs change. Full-pool eligibility is not necessarily 100% of raw attacks. Alternative reference allocations, bootstrap calibration, within-window replacement, grouped cross-testing, new datasets and streaming remain deferred.
+
+### MeaeQ full-pool result (2026-12-22)
+
+The run `meaeq_full_pool_cuda_v1` completed with all 1,428 supported cells (285,600 decisions), versus 1,326 supported cells (265,200 decisions) in the verified historical control `meaeq_expanded_cuda_v1`. The 102 gained cells comprise Q500 with 100% attacker traffic (42 cells), Q1500 with 25% (30 cells), and Q1500 with 100% (30 cells). No cells lost support. Of the 336 unavailable cells, 168 have nonrepresentable nominal fractions, 84 duplicate minimum-one conditions, and 84 lack paper precision/sensitivity calibration capacity. The calibration rows remain 799 / 796 / 800; within-window replacement was never used.
+
+| Seed | Legacy eligible attack | Promoted | Full eligible attack | Benign test (unchanged) |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 298 | 1,238 | 1,536 | 2,010 |
+| 20 | 274 | 1,262 | 1,536 | 2,034 |
+| 42 | 309 | 1,227 | 1,536 | 1,999 |
+
+There are zero linked, deduplicated or ambiguous attacker exclusions for these exact inputs. The reference partitions, all benign-only membership arrays, all detector diagnostics, and the 48,000 benign-only decision records verified against the historical control; numeric tolerance 1e-10, exact decisions and FPR. The full scoring run took 488.87 s (about 8 min 9 s) on CPU with four threads and one seed worker, compared with 320.65 s in the historical run. Encoding used a previously verified CUDA-aligned bank; these times describe the runs rather than a controlled speed benchmark.
+
+All 102 newly supported cells achieved 100% TPR on the finite resampled windows, but only 61 met the joint TPR/FPR criteria. On the 1,086 mutually supported attack-containing seed cells, passes changed from 262 to 257; the full run reached 318/1,188 passing attack-containing cells after including new conditions. All-seed method/decision/attack-condition combinations with an effective evaluated size changed from 21/84 to 22/84, while the common evaluated grid remained 21/84 for both. The only newly reached combination is paper-aligned sensitivity weighting + pooled permutation at 100% attacks, Q500: TPR 100% on every seed and FPR 2.0%, 4.5%, 2.5% (mean 3.0%). Its historical Q500 pure-attack result is unavailable, not zero.
+
+At 1% and distinct minimum-one attack conditions, no method/decision met both targets in every seed. For paper-aligned equal pooled scoring, Q1500 with 1% attack TPR changed 12.0% to 12.33% (mean benign FPR 0.33% unchanged); at 5% and Q500, TPR changed 75.67% to 73.67% (FPR 3.5%), while Q1500 remained 99.83% TPR with 0.33% mean FPR and 3/3 passing seeds. Paper-aligned equal fixed threshold with 10% attacks at Q200 changed 94.33% to 93.17% TPR, FPR 3.83% unchanged, with 3/3 passing seeds in both protocols. This is increased evaluation capacity, not a general detection-power improvement or proof of performance at smaller unevaluated query budgets.
+
+The authoritative comparison is in `.scratch/lottery-mea/runs/meaeq_full_pool_cuda_v1/comparison_release/REPORT.md`, supported by `verification.json`, `pool_counts.csv`, `per_seed_comparison.csv`, `coverage_and_rates.csv`, `newly_supported.csv`, `minimum_windows.csv`, `minimum_common_windows.csv`, and three plots. The per-run `report/REPORT.md`, input lock, audits, membership arrays and full score/rate artifacts remain within the run directory. Earlier comparison drafts are not authoritative; the release report fixes a Markdown seed-table display bug and improves plot readability without changing any scored result.

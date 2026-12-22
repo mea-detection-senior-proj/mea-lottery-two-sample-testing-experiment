@@ -6,13 +6,14 @@ from tempfile import TemporaryDirectory
 import csv
 import json
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 import torch
 
 from lott.mea import (
     EXPANDED_FRACTIONS, EXPANDED_PROTOCOL, EXPANDED_SIZES, FIXED, POOLED,
-    Experiment, reference_plan, run_experiment,
+    Experiment, main, reference_plan, run_experiment,
 )
 from lott.mea_data import TrafficRow
 
@@ -62,6 +63,18 @@ class ExperimentTest(unittest.TestCase):
             self.config if config is None else config, target, workers=workers,
         )
         return target, rates
+
+    def test_cli_forwards_cuda_device_only_to_fresh_encoder(self):
+        args = ["mea", "--benign", "b.jsonl", "--attack", "a.jsonl",
+                "--output", str(self.root / "cli"), "--encoder", "models/bge-small-en-v1.5",
+                "--encoder-device", "cuda", "--smoke"]
+        with patch("sys.argv", args), patch("lott.mea.torch.cuda.is_available", return_value=True), \
+             patch("lott.mea.torch.set_num_threads"), patch("lott.mea.load_rows", return_value=self.rows), \
+             patch("lott.mea.encode_embeddings", return_value=(self.features, {})) as encoder, \
+             patch("lott.mea.run_experiment"):
+            main()
+        encoder.assert_called_once_with(self.rows, model_path="models/bge-small-en-v1.5",
+                                        revision=None, device="cuda")
 
     def test_run_is_reproducible_and_reports_all_seeds_and_capacity(self):
         output, rates = self.run_fixture("run")
