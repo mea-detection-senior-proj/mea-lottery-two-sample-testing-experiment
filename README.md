@@ -90,6 +90,10 @@ result = lott.test(Y)
 print(f"Reject H0: {result['reject']}, p-value: {result['p_value']:.4f}")
 ```
 
+## Model extraction detection experiment
+
+The [MEA experiment guide](docs/mea-experiments.md) covers the reference-only LOTTERY benchmark on `model_leeching`, including input verification, method identities, and reproducible runs.
+
 ## Reproducing Paper Results
 
 ### BLOB (Synthetic)

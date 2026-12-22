@@ -4,6 +4,8 @@ Status: ready-for-agent
 
 Scope: Initial reference-only LOTTERY experiment and subsequent matched MMD benchmark; expanded-grid and streaming research explicitly separated. No implementation tickets have been created.
 
+Follow-up: [Full-pool attacker evaluation and data sufficiency](spec-full-pool-attacker-evaluation.md) is a separate ready-for-agent spec under ADR 0002. It leaves this historical protocol, its completed tickets, and its experiment outputs unchanged.
+
 ## Problem Statement
 
 The existing Model Extraction Detection project learns an attack-informed deep kernel from benign and attacker query embeddings and compares detection windows with benign reference traffic using MMD. Small detection windows and scarce attack queries motivate a reference-only alternative. The project has both historical benign traffic and labeled experimental attack traffic, but the incoming window is not labeled at detection time. A detector must identify statistical departures from benign traffic without claiming that every unusual query is a proven extraction attack.
