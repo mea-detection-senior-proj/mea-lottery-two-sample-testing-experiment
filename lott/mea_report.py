@@ -12,7 +12,7 @@ from pathlib import Path
 from statistics import mean, stdev
 from urllib.parse import quote
 
-from .mea import write_csv
+from .mea import UNRESTRICTED_ATTACKER_PROTOCOL, write_csv
 from .mea_statistics import FPR_TARGET, TPR_TARGET, passes_target
 
 
@@ -365,6 +365,35 @@ def generate_report(run_directory, *, output=None, extra_rates=(), comparison_no
     ])
     if comparison_notes:
         lines.extend([*comparison_notes, ""])
+    if settings["protocol"] == UNRESTRICTED_ATTACKER_PROTOCOL:
+        from .mea_coverage import measure_coverage, write_coverage
+
+        attacker_coverage = measure_coverage(run)
+        write_coverage(output, attacker_coverage)
+        lines.extend([
+            "## Unique attacker participation", "",
+            "Eligibility is 100% of retained attacker rows, not necessarily observed participation. "
+            "Planned participation is the union of retained attacker positions in sampled windows; "
+            "evaluated participation includes only windows with an actual saved score from at least "
+            "one method and decision. Shared windows and repeatedly sampled rows are counted once "
+            "in each union. Repeated finite-pool draws are dependent and cannot establish independent "
+            "source-population coverage or detection power.", "",
+        ])
+        lines.extend(_md_table(
+            ("Seed", "Eligible rows", "Planned unique", "Planned fraction", "Evaluated unique", "Evaluated fraction",
+             "Never evaluated", "Evaluated / planned windows", "Status"),
+            [(item["seed"], item["eligible_attack_rows"], item["planned_unique_attack_rows"],
+              _pct(item["planned_fraction"]), item["evaluated_unique_attack_rows"], _pct(item["evaluated_fraction"]),
+              item["never_evaluated_attack_rows"], f"{item['evaluated_windows']}/{item['planned_windows']}",
+              item["status"]) for item in attacker_coverage["seeds"]],
+        ))
+        lines.extend([
+            "", "See [condition coverage](attacker_coverage_by_condition.csv), "
+            "[seed unions](attacker_coverage_by_seed.csv), and [complete coverage evidence](attacker_coverage.json) "
+            "including never-evaluated row identities. Unavailable and not-evaluated conditions have no "
+            "evaluated fraction; partial evidence is marked separately. The seed union is limited to "
+            "evaluated attack-containing conditions.", "",
+        ])
     rules = lock.get("decision_rules", {})
     lines.extend(_md_table(
         ("Decision", "Rule"), [(key, value) for key, value in rules.items()]

@@ -198,3 +198,68 @@ All 102 newly supported cells achieved 100% TPR on the finite resampled windows,
 At 1% and distinct minimum-one attack conditions, no method/decision met both targets in every seed. For paper-aligned equal pooled scoring, Q1500 with 1% attack TPR changed 12.0% to 12.33% (mean benign FPR 0.33% unchanged); at 5% and Q500, TPR changed 75.67% to 73.67% (FPR 3.5%), while Q1500 remained 99.83% TPR with 0.33% mean FPR and 3/3 passing seeds. Paper-aligned equal fixed threshold with 10% attacks at Q200 changed 94.33% to 93.17% TPR, FPR 3.83% unchanged, with 3/3 passing seeds in both protocols. This is increased evaluation capacity, not a general detection-power improvement or proof of performance at smaller unevaluated query budgets.
 
 The authoritative comparison is in `.scratch/lottery-mea/runs/meaeq_full_pool_cuda_v1/comparison_release/REPORT.md`, supported by `verification.json`, `pool_counts.csv`, `per_seed_comparison.csv`, `coverage_and_rates.csv`, `newly_supported.csv`, `minimum_windows.csv`, `minimum_common_windows.csv`, and three plots. The per-run `report/REPORT.md`, input lock, audits, membership arrays and full score/rate artifacts remain within the run directory. Earlier comparison drafts are not authoritative; the release report fixes a Markdown seed-table display bug and improves plot readability without changing any scored result.
+
+## Unrestricted attacker evaluation
+
+The opt-in `lottery-mea-expanded-unrestricted-attacker-v1` protocol preserves the canonical ordered benign train, calibration, holdout and test arrays. It preserves the attacker-only whole-group promotion prefix, then appends the remaining retained attacker rows linked to benign reference groups in original reference-partition, group and row order. Every retained attacker row becomes eligible; normalization, same-label duplicate removal and ambiguous cross-label text exclusion remain unchanged. The audit records original group provenance, effective distinct row purposes, and permitted cross-label source overlaps separately. This is a **source-overlapping reference-only data-efficiency experiment**, not unseen-source validation, independent final validation, exact reproduction of the MMD paper, or a matched Deep Kernel comparison.
+
+Reuse a verified frozen row-aligned bank with the `--embedding-bank` input mode (no historical matched test lock). Example from the repository root, using fresh destination paths:
+
+```powershell
+$python = "..\mmd-llm-mea-detection\.venv\Scripts\python.exe"
+& $python -m lott.mea `
+  --benign data/model_leeching/normal/queries.jsonl `
+  --attack data/model_leeching/attacker/queries.jsonl `
+  --embedding-bank .scratch/lottery-mea/runs/model_leeching_aligned_bank_full_pool_v1 `
+  --expanded --unrestricted-attacker-pool --threads 4 --workers 3 `
+  --output .scratch/lottery-mea/runs/model_leeching_unrestricted_pool_reproduction_v1
+& $python -m lott.mea_unrestricted_report `
+  .scratch/lottery-mea/runs/model_leeching_full_pool_rerun_v1 `
+  .scratch/lottery-mea/runs/model_leeching_unrestricted_pool_reproduction_v1 `
+  --benign data/model_leeching/normal/queries.jsonl `
+  --attack data/model_leeching/attacker/queries.jsonl `
+  --embedding-bank .scratch/lottery-mea/runs/model_leeching_aligned_bank_full_pool_v1 `
+  --output .scratch/lottery-mea/runs/model_leeching_unrestricted_pool_reproduction_v1/comparison
+```
+
+The new flag is incompatible with `--full-attacker-pool`, `--smoke`, and historical `--embedding-lock` requests. Fresh encoding with the same frozen BGE snapshot remains supported. Do not change the ordered 40:10:50 benign allocation or established expanded settings for this controlled study; the larger attacker pool does not cure the Q1500 benign calibration limitation. All attack windows continue to use randomly sampled distinct retained rows, with reuse between windows allowed. See ADR 0003 for the scoped decision.
+
+The comparison recomputes the row manifest, frozen aligned bank hashes, canonical splits and seeded windows, verifies identical reference diagnostics and benign scores with absolute/relative tolerance 1e-10, and requires exact benign decisions and FPR counts. It records planned and actually evaluated distinct attacker participation using each protocol's own eligible denominator, even when multiple methods score the same window. If historical identity or numerical verification fails, preserve both runs and investigate; a fresh pair can be produced from the same verified bank using fresh destinations:
+
+```powershell
+& $python -m lott.mea_unrestricted_report fresh-pair `
+  --benign data/model_leeching/normal/queries.jsonl `
+  --attack data/model_leeching/attacker/queries.jsonl `
+  --embedding-bank .scratch/lottery-mea/runs/model_leeching_aligned_bank_full_pool_v1 `
+  --control .scratch/lottery-mea/runs/model_leeching_fresh_isolated_v1 `
+  --follow-up .scratch/lottery-mea/runs/model_leeching_fresh_unrestricted_v1 `
+  --output .scratch/lottery-mea/runs/model_leeching_fresh_unrestricted_v1/comparison `
+  --threads 4 --workers 3
+```
+
+### Model Leeching unrestricted result (2026-12-22)
+
+The full unrestricted run `model_leeching_unrestricted_pool_v1` completed in 178.06 seconds (three seed workers, four CPU threads per worker) using the verified historical CUDA-aligned BGE bank `model_leeching_aligned_bank_full_pool_v1`. The isolated control `model_leeching_full_pool_rerun_v1` completed in 170.08 seconds. The aligned-array SHA-256 is `d4a9577dff4724690fb06642411b62779828f40bbcdcf0c4d75083a085ec8518`; the ordered row-manifest SHA-256 is `2354e0584d2db2c878b8cdb2fc324984ce0bf6eec64af09fa15bcca093568271`. The comparison verified both locks, current inputs, canonical memberships and preflight, reference diagnostics and 48,000 benign-only score records at 1e-10 tolerance, with exact benign window order, rejection decisions and FPR counts.
+
+| Seed | Isolated eligible/evaluated | Unrestricted eligible/evaluated | Added linked attack rows | Benign test | Calibration |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 1,899 | 9,923 | 8,024 | 1,894 | 798 |
+| 20 | 1,984 | 9,923 | 7,939 | 1,980 | 791 |
+| 42 | 1,963 | 9,923 | 7,960 | 1,962 | 787 |
+
+Each seed retains 9,923 of 10,062 raw attacker rows after 139 same-label duplicates and zero ambiguous cross-label attacker removals. Actual coverage across the 30 supported attack-containing conditions (6,000 shared windows per seed) was 100% of each protocol's eligible pool; every retained attacker position was evaluated at least once in the unrestricted run. This does not imply exhaustive coverage per condition: for Q100 at 1% attack traffic, only 197/199/196 distinct attacker positions were evaluated under the unrestricted policy (about 2% of its pool). All added rows were linked to benign reference groups (1,477 mixed reference groups per seed); the result is source-overlapping and development-exposed.
+
+Both protocols supported the same 1,428 grid cells (285,600 decisions) and retained 336 unavailable cells: 168 nonrepresentable fractions, 84 duplicate minimum-one conditions, and 84 Q1500 paper precision/sensitivity weighting cells lacking calibration capacity. No grid cells were gained or lost. Across the 1,188 mutually supported attack-containing seed cells, joint target passes changed from 248 to 246. The all-seed minimum effective evaluated windows were identical for all 84 method/decision/attack-condition combinations: 10 reached and 74 not reached in each protocol. None reached at 1%, 5% or distinct minimum-one conditions. Only the evaluated grid, not an extrapolated lower query budget, is reported.
+
+Example: paper-aligned equal weighting with pooled permutation (mean over the same three seeds):
+
+| Window | Attack fraction | Isolated TPR | Unrestricted TPR | Unchanged FPR |
+| ---: | ---: | ---: | ---: | ---: |
+| 500 | 5% | 22.67% | 20.83% | 2.00% |
+| 1,500 | 1% | 4.33% | 4.00% | 1.33% |
+| 1,500 | 5% | 40.33% | 37.00% | 1.33% |
+| 1,500 | 10% | 100.00% | 100.00% | 1.33% |
+
+Thus whole-retained-pool eligibility and actual coverage improved markedly, but there was no improvement in the all-seed minimum effective window endpoint. On the 396 common supported three-seed attack-condition/method/decision summaries, mean TPR increased in 129, decreased in 123, and was unchanged in 144. These are descriptive results on newly resampled, dependent finite-pool mixed windows, not paired outcomes or evidence of improved test power.
+
+The authoritative evidence is `.scratch/lottery-mea/runs/model_leeching_unrestricted_pool_v1/comparison/REPORT.md`, with `verification.json` (`controlled: true`, `report_complete: true`), `pool_counts.csv`, `per_seed_comparison.csv`, `coverage_and_rates.csv`, `attacker_coverage_by_condition.csv`, `minimum_windows.csv`, `minimum_common_windows.csv`, and plots. The original run contains `lock.json`, `preflight.json`, `scores.csv`, `per_seed.csv`, seed audits/memberships and `report/REPORT.md`. The final regression suite passed 73 tests; the pre-benchmark full suite and bounded tests also passed.

@@ -1,0 +1,17 @@
+# 02: Implement RDR Score Distribution Analysis
+
+**What to build:** A researcher can inspect each of the four frozen RDRs' query-level score distributions and diagnostic discrimination on the verified unrestricted test pools, compare the scores by class and seed, and produce a complete bounded Experiment A report without fitting anything on attacker data or weighting queries by how often they appear in windows.
+
+**Blocked by:** 01 - Verify and Reproduce LOTTERY Baseline.
+
+**Status:** ready-for-agent
+
+- [ ] Reuse the verified reference-only fitted detector and score vectors. Include all and only unique eligible benign test and attacker test row positions per seed exactly once, including eligible rows that never appear in sampled windows. Export auditable seed, row identity, family, label, raw and standardized scores; keep holdout score/threshold evidence separate. Do not use reference labels as test examples, pool repeated seed appearances as independent rows, or change fit, embedding, data split or orientation based on test labels.
+- [ ] Generate label-separated per-family score distribution plots using common axes within each comparison (histogram/density and/or empirical CDF), sample counts, positive-class prevalence, mean, standard deviation, quantiles and signed class differences; retain per-seed details and descriptive across-seed summaries. Make weak separation, overlap and lower attacker score visible.
+- [ ] Compute directional AUROC with attacker as positive and higher scores as the declared anomaly orientation; compute average precision (AP/AUPRC convention documented) with actual positive prevalence as the no-skill reference. Report AUROC below 0.5 and score direction honestly; any reversed-orientation diagnostic must be separately labeled and must not choose/change the operational direction or model. Handle ties and undefined metrics explicitly.
+- [ ] Compute query-level thresholds per seed and family from benign reference holdout using higher empirical 95th percentile and strict score > threshold, never from evaluation scores. Report measured benign-test FPR and attacker-test TPR with counts and denominators; describe these as query-level diagnostics, not window-level decisions or evidence of malicious intent. Actual FPR may differ from 5%; the window-level 90%/5% joint endpoint is not a query-level target.
+- [ ] Calculate Pearson and Spearman per-seed RDR correlations by benign and attacker class, present readable correlation matrices/heatmaps and retain unavailable reasons for constant or invalid columns. If a pooled view is included, label it separately; correlation is not by itself proof of redundancy.
+- [ ] Deliver an end-to-end bounded diagnostic report with scored-row data, machine-readable metrics, distribution plots, correlation heatmaps, threshold diagnostics, per-seed summaries and explicit finite-pool/source-overlap limitations. Keep AUPRC prevalence distinct from mixed-window attacker fractions. No automatic subset selection or tuning.
+- [ ] Add behavioral tests for known positive/negative/overlapping/tied score examples, AUROC/AP orientation and prevalence, strict threshold ties, correct rates/denominators, constant-column correlations, duplicate window appearances, unsampled eligible rows, seed grouping and unavailable reasons. Verify that evaluation-only score/label changes do not change benign holdout thresholds. Run relevant tests and demonstrate a bounded report without downloading embeddings.
+
+Spec: LOTTERY — RDR Analysis and Ablation Study.

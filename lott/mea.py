@@ -16,7 +16,7 @@ import numpy as np
 import torch
 
 from .mea_data import (
-    FULL_ATTACK_SELECTION, LEGACY_ATTACK_SELECTION, SEED_REFERENCE_SPLIT, SEED_WINDOWS, draw_windows, encode_embeddings,
+    FULL_ATTACK_SELECTION, LEGACY_ATTACK_SELECTION, UNRESTRICTED_ATTACK_SELECTION, SEED_REFERENCE_SPLIT, SEED_WINDOWS, draw_windows, encode_embeddings,
     load_locked_embeddings, load_rows, split_reference, window_conditions,
 )
 from .mea_detector import (
@@ -38,6 +38,7 @@ REFERENCE_PROTOCOL = "lottery-mea-reference-only-v1"
 SMOKE_PROTOCOL = "lottery-mea-smoke-v1"
 EXPANDED_PROTOCOL = "lottery-mea-expanded-reference-only-v1"
 FULL_ATTACKER_PROTOCOL = "lottery-mea-expanded-full-attacker-v1"
+UNRESTRICTED_ATTACKER_PROTOCOL = "lottery-mea-expanded-unrestricted-attacker-v1"
 INITIAL_SEEDS = (1, 20, 42)
 INITIAL_SIZES = (200, 500)
 INITIAL_FRACTIONS = (0.0, 0.05, 0.10)
@@ -104,8 +105,8 @@ class Experiment:
             raise ValueError("invalid alpha or weight resample count")
         if not np.isfinite(self.perturbation_scale) or self.perturbation_scale <= 0:
             raise ValueError("perturbation scale must be positive and finite")
-        if self.protocol == FULL_ATTACKER_PROTOCOL and tuple(self.reference_fractions) != (0.4, 0.1, 0.5):
-            raise ValueError("Full-pool evaluation must preserve the 40:10:50 reference allocation")
+        if self.protocol in (FULL_ATTACKER_PROTOCOL, UNRESTRICTED_ATTACKER_PROTOCOL) and tuple(self.reference_fractions) != (0.4, 0.1, 0.5):
+            raise ValueError("Expanded attacker evaluation must preserve the 40:10:50 reference allocation")
 
 
 def digest_array(values):
@@ -138,7 +139,8 @@ def reference_plan(rows, config):
     plans = {}
     for seed in config.seeds:
         split = split_reference(rows, seed, reference_fractions=config.reference_fractions,
-                                full_attacker_pool=config.protocol == FULL_ATTACKER_PROTOCOL)
+                                full_attacker_pool=config.protocol == FULL_ATTACKER_PROTOCOL,
+                                unrestricted_attacker_pool=config.protocol == UNRESTRICTED_ATTACKER_PROTOCOL)
         cells = tuple(
             cell
             for size in config.sizes
@@ -448,23 +450,24 @@ def verify_supplied_plans(rows, plans, config):
     verified = {}
     for seed in config.seeds:
         supplied, cells = plans[seed]
-        full = config.protocol == FULL_ATTACKER_PROTOCOL
-        if full:
+        expanded_pool = config.protocol in (FULL_ATTACKER_PROTOCOL, UNRESTRICTED_ATTACKER_PROTOCOL)
+        if expanded_pool:
+            policy = "full-pool" if config.protocol == FULL_ATTACKER_PROTOCOL else "unrestricted-pool"
             canonical, canonical_cells = reference_plan(rows, replace(config, seeds=(seed,)))[seed]
             if supplied.audit != canonical.audit:
-                raise ValueError(f"Seed {seed} supplied audit disagrees with the canonical full-pool grouped split")
+                raise ValueError(f"Seed {seed} supplied audit disagrees with the canonical {policy} grouped split")
             for name in ("train", "calibration", "holdout", "benign_test", "attack_test"):
                 provided = np.asarray(getattr(supplied, name))
                 if provided.dtype.kind not in "iu" or not np.array_equal(provided, getattr(canonical, name)):
-                    raise ValueError(f"Seed {seed} supplied {name} disagrees with the canonical full-pool grouped split")
+                    raise ValueError(f"Seed {seed} supplied {name} disagrees with the canonical {policy} grouped split")
             audit_plan(rows, canonical, cells, config)
             for cell, expected in zip(cells, canonical_cells):
                 if cell.windows is not None and not np.array_equal(cell.windows, expected.windows):
-                    raise ValueError(f"Seed {seed} supplied windows disagree with the full-pool seeded design")
+                    raise ValueError(f"Seed {seed} supplied windows disagree with the {policy} seeded design")
             verified[seed] = (canonical, canonical_cells)
             continue
-        if supplied.audit.get("attacker_selection_policy") == FULL_ATTACK_SELECTION:
-            raise ValueError("Full-pool plan is incompatible with a legacy or matched protocol")
+        if supplied.audit.get("attacker_selection_policy") in (FULL_ATTACK_SELECTION, UNRESTRICTED_ATTACK_SELECTION):
+            raise ValueError("Expanded attacker pool plan is incompatible with a legacy or matched protocol")
         canonical = split_reference(
             rows, seed, reference_fractions=config.reference_fractions,
             locked_test={"benign": supplied.benign_test, "attack": supplied.attack_test},
@@ -516,7 +519,10 @@ def run_experiment(rows, embeddings, input_identity, config, output, *, plans=No
                        for p in sorted(Path(__file__).parent.glob("*.py"))}
     manifest = {
         "settings": asdict(config),
-        "attacker_selection_policy": FULL_ATTACK_SELECTION if config.protocol == FULL_ATTACKER_PROTOCOL else LEGACY_ATTACK_SELECTION,
+        "attacker_selection_policy": {
+            FULL_ATTACKER_PROTOCOL: FULL_ATTACK_SELECTION,
+            UNRESTRICTED_ATTACKER_PROTOCOL: UNRESTRICTED_ATTACK_SELECTION,
+        }.get(config.protocol, LEGACY_ATTACK_SELECTION),
         "inputs": {**input_identity, "aligned_embedding_sha256": digest_array(embeddings),
                    "row_manifest_sha256": sha256(
                        json.dumps([asdict(row) for row in rows], ensure_ascii=True).encode()
@@ -549,6 +555,11 @@ def run_experiment(rows, embeddings, input_identity, config, output, *, plans=No
         "draw_policy": "distinct rows within a window; dependent finite-pool resampling across windows",
         "source_independence": "available group identifiers do not establish user or campaign independence",
     }
+    if config.protocol == UNRESTRICTED_ATTACKER_PROTOCOL:
+        manifest["source_independence"] = (
+            "cross-label source overlap is permitted; all effective row purposes and benign groups remain disjoint. "
+            "This is a development-exposed reference-only study, not independent or unseen-source validation."
+        )
     write_json(output / "preflight.json", preflight)
     for seed, (split, cells) in plans.items():
         seed_dir = output / f"seed_{seed}"
@@ -584,13 +595,22 @@ def run_experiment(rows, embeddings, input_identity, config, output, *, plans=No
         write_csv(output / filename, records,
                   fields=("protocol", "seed", "window_size", "condition", "method", "decision"))
     write_json(output / "timing.json", {"seeds": timing, "total_seconds": perf_counter() - started})
-    if config.protocol == FULL_ATTACKER_PROTOCOL:
+    if config.protocol in (FULL_ATTACKER_PROTOCOL, UNRESTRICTED_ATTACKER_PROTOCOL):
         from .mea_report import generate_report
 
-        generate_report(output, comparison_notes=(
+        policy_note = (
+            "Unrestricted evaluation preserves the legacy ordered benign allocation while making every retained attacker "
+            "row eligible, including those linked to benign reference groups. This is a source-overlapping, "
+            "development-exposed reference-only data-efficiency experiment, not unseen-source generalization or independent "
+            "final validation. Full eligibility does not establish actual participation or improved detection power. "
+            "The original group provenance, effective row purposes and overlap evidence are recorded in split_audit.json."
+            if config.protocol == UNRESTRICTED_ATTACKER_PROTOCOL else
             "Full-pool evaluation preserves the legacy benign allocation and promotes only whole "
             "eligible attacker-only development groups. Mixed groups remain on their original side. "
-            "Audit details and actual seed-level capacity are recorded in split_audit.json and preflight.json.",
+            "Audit details and actual seed-level capacity are recorded in split_audit.json and preflight.json."
+        )
+        generate_report(output, comparison_notes=(
+            policy_note,
             "Paper-aligned precision and sensitivity weighting require more benign calibration rows "
             "than the window size; availability is recorded separately for each condition and method.",
             "Attack-containing windows are newly sampled; this is not a paired mixed-window "
@@ -604,7 +624,9 @@ def main():
     parser.add_argument("--benign", type=Path, required=True)
     parser.add_argument("--attack", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--embedding-lock", type=Path, help="MEA protocol directory with locked BGE embeddings")
+    input_bank = parser.add_mutually_exclusive_group()
+    input_bank.add_argument("--embedding-lock", type=Path, help="MEA protocol directory with locked BGE embeddings")
+    input_bank.add_argument("--embedding-bank", type=Path, help="verified row-aligned BGE bank (aligned.npy and identity.json), no test lock")
     parser.add_argument("--encoder", default=None, help="optional BGE snapshot path for fresh encoding")
     parser.add_argument("--revision", help="Hugging Face revision for fresh encoding")
     parser.add_argument("--encoder-device", choices=("cpu", "cuda"), default="cpu",
@@ -614,15 +636,24 @@ def main():
     grid = parser.add_mutually_exclusive_group()
     grid.add_argument("--smoke", action="store_true", help="single-seed bounded run on the initial grid")
     grid.add_argument("--expanded", action="store_true", help="reference-only extended query-budget grid")
-    parser.add_argument("--full-attacker-pool", action="store_true",
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--full-attacker-pool", action="store_true",
                         help="opt-in expanded evaluation promoting eligible attacker-only development groups")
+    selection.add_argument("--unrestricted-attacker-pool", action="store_true",
+                           help="opt-in expanded evaluation of all retained attacker rows regardless of source group")
     options = parser.parse_args()
     if min(options.threads, options.workers) < 1:
         parser.error("--threads and --workers must be positive")
     if options.full_attacker_pool and (not options.expanded or options.embedding_lock is not None):
         parser.error("--full-attacker-pool requires --expanded and is incompatible with --embedding-lock")
-    if options.embedding_lock is not None and options.encoder_device != "cpu":
+    if options.unrestricted_attacker_pool and (not options.expanded or options.embedding_lock is not None):
+        parser.error("--unrestricted-attacker-pool requires --expanded; use --embedding-bank rather than a historical --embedding-lock")
+    if (options.embedding_lock is not None or options.embedding_bank is not None) and options.encoder_device != "cpu":
         parser.error("--encoder-device cuda is only used for fresh encoding, not a locked embedding bank")
+    if options.embedding_bank is not None and (options.encoder is not None or options.revision is not None):
+        parser.error("--embedding-bank is incompatible with fresh encoder options")
+    if options.output.exists():
+        parser.error("--output must be a fresh directory")
     if options.encoder_device == "cuda" and not torch.cuda.is_available():
         parser.error("CUDA is unavailable in this Python environment; use CUDA-enabled PyTorch or --encoder-device cpu")
     torch.set_num_threads(options.threads)
@@ -631,6 +662,12 @@ def main():
         embeddings, input_identity = load_locked_embeddings(
             rows, options.embedding_lock, options.benign, options.attack
         )
+    elif options.embedding_bank is not None:
+        from .mea_full_pool_report import load_verified_aligned_bank
+
+        embeddings, input_identity = load_verified_aligned_bank(rows, options.embedding_bank)
+        if input_identity.get("embedding_source") != "frozen-encoder":
+            parser.error("--embedding-bank requires verified frozen encoder provenance")
     else:
         embeddings, input_identity = encode_embeddings(
             rows, model_path=options.encoder, revision=options.revision, device=options.encoder_device
@@ -639,12 +676,14 @@ def main():
         config = Experiment(protocol=SMOKE_PROTOCOL, seeds=(1,), test_draws=3, permutations=39,
                             calibration_draws=39)
     elif options.expanded:
-        config = Experiment(protocol=FULL_ATTACKER_PROTOCOL if options.full_attacker_pool else EXPANDED_PROTOCOL, sizes=EXPANDED_SIZES,
+        protocol = (UNRESTRICTED_ATTACKER_PROTOCOL if options.unrestricted_attacker_pool else
+                    FULL_ATTACKER_PROTOCOL if options.full_attacker_pool else EXPANDED_PROTOCOL)
+        config = Experiment(protocol=protocol, sizes=EXPANDED_SIZES,
                             fractions=EXPANDED_FRACTIONS, minimum_one=True)
     else:
         config = Experiment()
     run_experiment(rows, embeddings, input_identity, config, options.output, workers=options.workers)
-    if options.expanded and not options.full_attacker_pool:
+    if options.expanded and not (options.full_attacker_pool or options.unrestricted_attacker_pool):
         from .mea_report import generate_report
 
         generate_report(options.output, comparison_notes=(

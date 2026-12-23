@@ -37,8 +37,16 @@ A separate experiment investigating the data-capacity benefit of not requiring a
 _Avoid_: Combining its results with the matched primary benchmark
 
 **Full-pool attacker evaluation**:
-Evaluation in which every eligible attacker query is available for constructing detection windows, without using those queries to fit the detector. This is distinct from independent final validation and does not imply every raw attacker row is eligible or that every window contains the entire pool.
+Source-group-isolated evaluation that appends all eligible attacker-only development groups for constructing detection windows, without fitting on attackers. Mixed groups linked to benign reference rows remain ineligible. This is distinct from independent final validation and does not imply every raw attacker row is eligible or that every window contains the entire pool.
 _Avoid_: Pure-attack detection window, independent final validation
+
+**Unrestricted attacker evaluation**:
+An opt-in reference-only study making every retained attacker row eligible, preserving the ordered benign reference and test partitions while permitting cross-label source overlap. Normalized duplicate and ambiguous cross-label text exclusions stay in force. Eligibility is not actual sampled or evaluated coverage.
+_Avoid_: Source-disjoint evaluation, independent final validation, matched MMD benchmark
+
+**Cross-label source overlap**:
+Retained attacker evaluation rows sharing an audited source ID or transitive source group with retained benign reference rows. Effective row purposes remain disjoint even when a source group spans those purposes. It does not establish attacker influence on reference-only fitting.
+_Avoid_: Identical cross-label text (excluded), duplicate row assignment, unseen-source validation
 
 **Source-group isolation**:
 Separation of reference and evaluation traffic so that queries linked by audited source identifiers or content remain on the same side of the boundary. This does not establish independence of real-world users or attack campaigns.

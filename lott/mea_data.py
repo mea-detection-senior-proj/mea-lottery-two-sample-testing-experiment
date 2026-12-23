@@ -21,6 +21,7 @@ LABELS = ("benign", "attack")
 REFERENCE_PARTS = ("train", "calibration", "holdout")
 LEGACY_ATTACK_SELECTION = "grouped-80-20-test-only"
 FULL_ATTACK_SELECTION = "grouped-80-20-plus-attacker-only-development-groups"
+UNRESTRICTED_ATTACK_SELECTION = "all-retained-attacker-rows-regardless-of-source-group"
 
 
 @dataclass(frozen=True)
@@ -147,7 +148,7 @@ def _group_rows(rows):
 
 
 def split_reference(rows, seed, *, reference_fractions=REFERENCE_FRACTIONS, locked_test=None,
-                    full_attacker_pool=False):
+                    full_attacker_pool=False, unrestricted_attacker_pool=False):
     """Shuffle intact groups into 80/20 sides, then target benign row shares within development.
 
     An optional lock supplies the ordered benign and attack test positions. These must
@@ -155,6 +156,13 @@ def split_reference(rows, seed, *, reference_fractions=REFERENCE_FRACTIONS, lock
     Full-pool evaluation is a separate opt-in: it preserves the original allocation
     before promoting whole attacker-only development groups in allocation order.
     """
+    if unrestricted_attacker_pool:
+        if full_attacker_pool or locked_test is not None:
+            raise ValueError("Unrestricted attacker evaluation is incompatible with full-pool promotion or a locked test partition")
+        if tuple(reference_fractions) != REFERENCE_FRACTIONS:
+            raise ValueError("Unrestricted attacker evaluation must preserve the 40:10:50 reference allocation")
+        isolated = split_reference(rows, seed, reference_fractions=reference_fractions, full_attacker_pool=True)
+        return _unrestrict_attacker_pool(rows, isolated)
     if full_attacker_pool and locked_test is not None:
         raise ValueError("Full-pool attacker evaluation is incompatible with a locked test partition")
     fractions = np.asarray(reference_fractions, dtype=float)
@@ -301,6 +309,101 @@ def split_reference(rows, seed, *, reference_fractions=REFERENCE_FRACTIONS, lock
         *(row_positions(allocations[part], "benign") for part in REFERENCE_PARTS),
         test_rows["benign"], test_rows["attack"], audit,
     )
+
+
+def _unrestrict_attacker_pool(rows, isolated):
+    """Retain ordered benign purposes and append linked attacks after the isolated prefix.
+
+    Original source-group provenance remains separate from effective row roles: a
+    source group linked via IDs, text or context need not have one effective role.
+    """
+    old = isolated.audit["attacker_pool_expansion"]
+    linked = old["excluded_linked_groups"]
+    original = old["legacy_group_membership"]
+    additions = [i for item in linked for i in item["attack_rows"]]
+    attacks = np.concatenate((isolated.attack_test, np.asarray(additions, dtype=np.int64)))
+    parts = {part: getattr(isolated, part).tolist() for part in (*REFERENCE_PARTS, "benign_test")}
+    parts["attack_test"] = attacks.tolist()
+    all_effective = [i for positions in parts.values() for i in positions]
+    retained = {i for groups in original.values() for group in groups for i in group}
+    if len(all_effective) != len(set(all_effective)) or set(all_effective) != retained:
+        raise ValueError("Unrestricted split did not conserve distinct retained row purposes")
+    if any(rows[i].label != ("attack" if part == "attack_test" else "benign")
+           for part, positions in parts.items() for i in positions):
+        raise ValueError("Unrestricted split assigned traffic to an incorrect label purpose")
+    if len(attacks) != old["retained_attack_rows"]:
+        raise ValueError("Unrestricted split omitted retained attacker rows")
+
+    overlaps = []
+    benign_owner = {i: part for part, positions in parts.items() if part != "attack_test" for i in positions}
+    for part, groups in original.items():
+        for group in groups:
+            benign = [i for i in group if rows[i].label == "benign"]
+            attacker = [i for i in group if rows[i].label == "attack"]
+            if len({benign_owner[i] for i in benign}) > 1:
+                raise ValueError("Unrestricted split changed benign source-group isolation")
+            if not benign or not attacker:
+                continue
+            ids = sorted({rows[i].id for i in benign} & {rows[i].id for i in attacker})
+            overlaps.append({
+                "original_partition": part, "group": group,
+                "benign_rows": benign, "attack_rows": attacker,
+                "shared_source_ids": ids,
+                "benign_source_ids": sorted({rows[i].id for i in benign}),
+                "attacker_source_ids": sorted({rows[i].id for i in attacker}),
+                "recognized_attack_context_sha256": sorted({digest(context) for i in attacker
+                                                            if (context := context_of(rows[i].query)) is not None}),
+            })
+    reference_overlaps = [item for item in overlaps if item["original_partition"] != "test"]
+    reference_ids = sorted({source_id for item in reference_overlaps for source_id in item["shared_source_ids"]})
+    removed_counts = {reason: count for reason, count in old["excluded_attack_rows_by_reason"].items()
+                      if reason != "linked_benign_reference"}
+    audit = {**isolated.audit}
+    audit.pop("attacker_pool_expansion")
+    audit.update({
+        "attacker_selection_policy": UNRESTRICTED_ATTACK_SELECTION,
+        "group_counts": old["legacy_group_counts"],
+        "group_membership": original,
+        "group_membership_role": "original grouped allocation provenance, not effective row assignments",
+        "group_audit_disjoint": not reference_overlaps,
+        "benign_group_audit_disjoint": True,
+        "effective_row_purposes_disjoint": True,
+        "effective_row_membership": parts,
+        "ignored_development_attack": 0,
+        "rows": {**audit["rows"], "attack_test": len(attacks)},
+        "source_independence": "Cross-label source-group overlap is permitted; benign source groups remain isolated. "
+                               "Neither grouping nor row disjointness establishes user or campaign independence.",
+        "attacker_pool_expansion": {
+            "raw_attack_rows": old["raw_attack_rows"],
+            "retained_attack_rows": old["retained_attack_rows"],
+            "legacy_test_attack_rows": old["legacy_test_attack_rows"],
+            "previous_selection_policy": FULL_ATTACK_SELECTION,
+            "previous_eligible_attack_rows": len(isolated.attack_test),
+            "newly_eligible_attack_rows": len(additions),
+            "eligible_test_attack_rows": len(attacks),
+            "omitted_retained_attack_rows": 0,
+            "independently_recoverable_attack_rows": old["promoted_attack_rows"],
+            "added_benign_linked_attack_rows": len(additions),
+            "excluded_raw_attack_rows": old["excluded_raw_attack_rows"],
+            "excluded_attack_rows_by_reason": removed_counts,
+            "removed_raw_row_positions": old["removed_raw_row_positions"],
+            "isolated_promoted_groups": old["promoted_groups"],
+            "newly_eligible_linked_groups": linked,
+            "no_expansion": not additions,
+        },
+        "cross_label_source_overlap": {
+            "groups": overlaps,
+            "mixed_group_count": len(overlaps),
+            "reference_group_count": len(reference_overlaps),
+            "reference_linked_attack_rows": sum(len(item["attack_rows"]) for item in reference_overlaps),
+            "reference_linked_benign_rows": sum(len(item["benign_rows"]) for item in reference_overlaps),
+            "reference_shared_source_ids": reference_ids,
+            "reference_shared_source_id_count": len(reference_ids),
+        },
+    })
+    if audit["cross_label_source_overlap"]["reference_linked_attack_rows"] != len(additions):
+        raise ValueError("Unrestricted overlap evidence does not account for added rows")
+    return replace(isolated, attack_test=attacks, audit=audit)
 
 
 def window_conditions(split, size, fractions, *, minimum_one=False):
