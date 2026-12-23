@@ -263,3 +263,57 @@ Example: paper-aligned equal weighting with pooled permutation (mean over the sa
 Thus whole-retained-pool eligibility and actual coverage improved markedly, but there was no improvement in the all-seed minimum effective window endpoint. On the 396 common supported three-seed attack-condition/method/decision summaries, mean TPR increased in 129, decreased in 123, and was unchanged in 144. These are descriptive results on newly resampled, dependent finite-pool mixed windows, not paired outcomes or evidence of improved test power.
 
 The authoritative evidence is `.scratch/lottery-mea/runs/model_leeching_unrestricted_pool_v1/comparison/REPORT.md`, with `verification.json` (`controlled: true`, `report_complete: true`), `pool_counts.csv`, `per_seed_comparison.csv`, `coverage_and_rates.csv`, `attacker_coverage_by_condition.csv`, `minimum_windows.csv`, `minimum_common_windows.csv`, and plots. The original run contains `lock.json`, `preflight.json`, `scores.csv`, `per_seed.csv`, seed audits/memberships and `report/REPORT.md`. The final regression suite passed 73 tests; the pre-benchmark full suite and bounded tests also passed.
+
+## RDR score analysis and ablation (2026-12-23)
+
+This opt-in study keeps the unrestricted Model Leeching reference-only protocol, frozen aligned BGE bank, ordered row partitions, saved detection windows and original draw streams. It fits the four RDRs once per seed and scores all eligible test rows (including any absent from sampled windows). No detector defaults, geometry, splits, learned weights or operational score orientation are changed.
+
+Experiment A reports raw/official/paper-standardized score distributions and directional AUROC, AP (stepwise average precision, not trapezoidal PR-AUC), actual positive prevalence, strictly greater-than benign holdout quantile operating points, and within-class Pearson/Spearman correlations. Query-level metrics are diagnostic, not extraction detection or evidence of malicious intent.
+
+Experiment B uses nine predetermined unit-coefficient subsets, three original formula/scaling identities and both original decision rules (54 configurations). It recalibrates each subset and checks the archived all-four controls before publishing a controlled report. The run refuses stale/mismatched rows, embeddings, protocol, runtime or ordered memberships, as well as reused or overlapping output directories.
+
+Reproduce with the original Python 3.14.4 / NumPy 2.5.5 / PyTorch 2.11.0+cu128 environment and four torch threads per worker:
+
+```powershell
+$python = "..\mmd-llm-mea-detection\.venv\Scripts\python.exe"
+& $python -m lott.mea_rdr_study `
+  --benign data/model_leeching/normal/queries.jsonl `
+  --attack data/model_leeching/attacker/queries.jsonl `
+  --embedding-bank .scratch/lottery-mea/runs/model_leeching_aligned_bank_full_pool_v1 `
+  --baseline .scratch/lottery-mea/runs/model_leeching_unrestricted_pool_v1 `
+  --output .scratch/lottery-mea/runs/model_leeching_rdr_analysis_ablation_reproduction_v1 `
+  --threads 4 --workers 3
+```
+
+Use a fresh destination; no re-encoding is needed. The study lock and copied verified membership evidence are in the run root and verified_inputs/. Experiment A is in analysis/ (including separate scored test/holdout rows, metrics, plots, correlation matrices and summary). Experiment B is in ablation/seed_N/ (full scores/availability, fixed and permutation draw hashes, reference diagnostics and seed parity checks). The root contains paired.csv, per_seed.csv, aggregate.csv, minimum_windows.csv, sparse_focus.csv, formula heatmaps, timing.json and REPORT.md. Only verification.json with verified=true establishes completed controlled comparison.
+
+Regression command: `& $python -m unittest discover -s tests -v`. The integrated bounded test uses a synthetic baseline, without downloading embeddings. The study is exploratory and source-overlapping, with dependent finite-pool resampling and development-exposed data; it does not establish independent validation, unseen-source robustness, matched superiority over Deep Kernel MMD or stream-level false-alarm control. A later study must validate any data-informed method choice independently.
+
+### Verified Model Leeching result (2026-12-23)
+
+The run model_leeching_rdr_analysis_ablation_v1 completed in 135.70 seconds (three workers, four CPU threads per worker). The complete regression suite passed 91 tests (50.34 s); the focused RDR suite passed all 18 tests after code-review fixes (12.20 s), including the integrated bounded baseline/analysis/ablation/report smoke test. Regression logs are retained in the run root.
+
+- Current inputs, frozen bank, canonical audit and exact ordered partitions/windows verified; seed 1/20/42 benign test counts 1,894/1,980/1,962, and 9,923 attacker rows each. Experiment A scored all 35,605 eligible seed-row pairs (142,420 family score records) exactly once. All eligible rows happened to occur in the baseline sampled-window union; there was no re-encoding.
+- Experiment B accounted for 6,804 cells: 5,832 supported and 972 unavailable (648 nonrepresentable fractions, 324 duplicate minimum-one cells). All 1,166,400 supported decisions were written; no Q1500 equal-weight restriction or numerical failure occurred.
+- Archived all-four parity passed for 129,600 windows (43,200 per seed) with 756 availability and 756 rate records, using 1e-10 absolute/relative numeric tolerance and exact discrete decisions/ranks. Fixed draw membership hashes and fitting diagnostics matched. Root verification.json confirms the full comparison; verified_inputs/verification.json is the earlier input-only preflight.
+
+| RDR | Directional AUROC | AP | Mean standardized shift (attack - benign) |
+|---|---:|---:|---:|
+| ME | 0.0650 | 0.6596 | -2.1866 |
+| LOF | 0.4366 | 0.8061 | -0.2289 |
+| kNN | 0.4800 | 0.7932 | -0.0237 |
+| Mahalanobis | 0.6302 | 0.8365 | +0.2705 |
+
+The eligible query pool has mean attack prevalence 83.61%, which is the AP no-skill reference, not a mixed-window attack fraction. ME has a strong *lower* score signal (no orientation change was fitted). Its one-sided query threshold had mean TPR 0.09% and FPR 5.34%; that does not imply absence of a two-sided distribution shift.
+
+Example paired contrasts using the original mean-of-squares statistic and pooled permutation:
+
+| Attack fraction | Window | All-four mean TPR / FPR | ME-only mean TPR / FPR | ME-only passing seeds |
+|---|---:|---:|---:|---:|
+| 5% | 500 | 30.50% / 16.67% | 96.33% / 1.50% | 3/3 |
+| 10% | 200 | 28.17% / 10.33% | 99.33% / 3.00% | 3/3 |
+| 1% | 1500 | 32.00% / 30.83% | 6.33% / 0.00% | 0/3 |
+
+ME-only mean-of-squares with pooled permutation reaches the all-seed endpoint at Q500 (5%) and Q200 (10%); its matched all-four mean-of-squares control reaches neither condition. The original paper-aligned all-four pooled control reaches Q1500 at 10%, but not at 5%. No subset reached the all-seed endpoint at 1% or distinct minimum-one. Nine sparse-condition subset contrasts improved the joint endpoint. This supports investigating redundancy/weighting and the strong signed ME signal before changing aggregation; it does not establish a causal mechanism or justify automatically selecting ME-only. The strongest within-class correlation was benign kNN/Mahalanobis Pearson 0.719 (seed 42), which alone does not establish redundancy.
+
+Authoritative reports: .scratch/lottery-mea/runs/model_leeching_rdr_analysis_ablation_v1/REPORT.md and analysis/REPORT.md. All complete grid results, adverse/null outcomes, query inventories and source-overlap limitations are retained in the run.
