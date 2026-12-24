@@ -3,6 +3,8 @@
 import numpy as np
 import torch
 
+from .mea_blockwise import BlockwiseLOF, BlockwiseME, InvalidDistances, exact_bandwidth
+from .mea_execution import EXACT_BLOCKWISE, CapacityError, Execution, resolve_fit
 from .rdr import KNN_RDR, LOF_RDR, ME_RDR, Mahalanobis_RDR
 
 
@@ -36,13 +38,19 @@ def _embeddings(values, purpose, dimension=None):
 class ReferenceDetector:
     """Fit the upstream RDR geometry and standardize from benign calibration only."""
 
-    def __init__(self, rdrs, dimension, diagnostics):
+    def __init__(self, rdrs, dimension, diagnostics, *, score_rows=SCORE_BATCH_SIZE, execution=None):
         self._rdrs = rdrs
         self._dimension = dimension
         self.diagnostics = diagnostics
+        self.execution = execution
+        self._score_rows = score_rows
 
     @classmethod
-    def fit(cls, train, calibration):
+    def fit(cls, train, calibration, *, execution=None, admitted=False):
+        execution = execution or Execution()
+        blockwise = execution.backend == EXACT_BLOCKWISE
+        if blockwise and not admitted and np.ndim(train) == 2 and len(train) > LOF_K:
+            execution, _ = resolve_fit(execution, *np.shape(train))
         train = _embeddings(train, "reference training")
         calibration = _embeddings(calibration, "reference calibration", train.shape[1])
         diagnostics = {
@@ -77,17 +85,22 @@ class ReferenceDetector:
         if zero_pairs >= (len(train) ** 2 + 1) // 2:
             raise UnsupportedDetector("ME median bandwidth is zero due to duplicate training rows", diagnostics)
         reference = torch.tensor(train)
+        execution_diagnostics = {}
         try:
-            bandwidth = torch.cdist(reference, reference).median().item()
+            if blockwise:
+                bandwidth, execution_diagnostics["median"] = exact_bandwidth(reference, execution)
+            else:
+                bandwidth = torch.cdist(reference, reference).median().item()
             if not np.isfinite(bandwidth) or bandwidth <= SCALE_FLOOR:
                 raise UnsupportedDetector("ME median bandwidth is non-finite or near zero", diagnostics)
             diagnostics["bandwidth"] = bandwidth
-            rdrs = (
-                ME_RDR(reference, bandwidth=bandwidth),
-                LOF_RDR(reference, k=LOF_K),
-                KNN_RDR(reference, k=KNN_K),
-                Mahalanobis_RDR(reference),
-            )
+            if blockwise:
+                me = BlockwiseME(reference, bandwidth, execution.fit_rows)
+                lof = BlockwiseLOF(reference, LOF_K, execution.fit_rows)
+            else:
+                me = ME_RDR(reference, bandwidth=bandwidth)
+                lof = LOF_RDR(reference, k=LOF_K)
+            rdrs = me, lof, KNN_RDR(reference, k=KNN_K), Mahalanobis_RDR(reference)
             covariance_inverse = rdrs[-1].cov_inv
             if not torch.isfinite(covariance_inverse).all().item():
                 raise UnsupportedDetector("regularized covariance pseudo-inverse is non-finite", diagnostics)
@@ -102,10 +115,16 @@ class ReferenceDetector:
             diagnostics["covariance_inverse_condition_retained"] = (
                 eigenvalue_max / retained[0].item()
             )
+        except CapacityError:
+            raise
+        except InvalidDistances as error:
+            raise UnsupportedDetector(f"invalid exact bandwidth: {error}", diagnostics) from error
         except RuntimeError as error:
             raise UnsupportedDetector(f"reference geometry failed: {error}", diagnostics) from error
 
-        detector = cls(rdrs, train.shape[1], diagnostics)
+        detector = cls(rdrs, train.shape[1], diagnostics,
+                       score_rows=execution.score_rows if blockwise else SCORE_BATCH_SIZE,
+                       execution=execution_diagnostics)
         scores = detector.raw_scores(calibration)
         mu = scores.mean(axis=0)
         std = scores.std(axis=0)
@@ -127,8 +146,8 @@ class ReferenceDetector:
         embeddings = _embeddings(embeddings, "scoring", self._dimension)
         scores = np.empty((len(embeddings), len(RDR_NAMES)))
         with torch.no_grad():
-            for start in range(0, len(embeddings), SCORE_BATCH_SIZE):
-                batch = torch.tensor(embeddings[start:start + SCORE_BATCH_SIZE])
+            for start in range(0, len(embeddings), self._score_rows):
+                batch = torch.tensor(embeddings[start:start + self._score_rows])
                 scores[start:start + len(batch)] = np.column_stack(
                     [rdr(batch).detach().cpu().numpy() for rdr in self._rdrs]
                 )

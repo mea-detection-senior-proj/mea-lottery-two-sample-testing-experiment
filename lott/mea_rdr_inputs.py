@@ -19,6 +19,7 @@ from .mea_data import (
     SEED_REFERENCE_SPLIT, SEED_WINDOWS, UNRESTRICTED_ATTACK_SELECTION, sha256_file, WindowCell,
 )
 from .mea_detector import KNN_K, LOF_K, RDR_NAMES, SCALE_FLOOR, ReferenceDetector
+from .mea_execution import resolve_fit
 from .mea_statistics import FPR_TARGET, TPR_TARGET, ScorePool, pooled_components, pooled_decision
 from .mea_threshold import FIXED_REJECTION_RULE, QUANTILE_METHOD
 from .mea_weights import OFFICIAL_WEIGHT_STREAM, PAPER_WEIGHT_STREAM, PERTURBATION_STREAM
@@ -54,6 +55,7 @@ class SeedScores:
     holdout_standardized: np.ndarray
     paper_scale: np.ndarray
     diagnostics: dict
+    execution: dict | None = None
 
     def window_scores(self, indices):
         """Look up in the full scored unique test pool; reject unknown positions."""
@@ -201,12 +203,15 @@ def write_verified_inputs(inputs, output):
     return path
 
 
-def fit_seed(inputs, seed):
+def fit_seed(inputs, seed, execution=None):
     """Fit once and score each unique eligible query once, preserving sampled-test batching."""
     started = perf_counter()
     split, cells = inputs.plans[seed]
     features = inputs.embeddings
-    detector = ReferenceDetector.fit(features[split.train], features[split.calibration])
+    if execution is not None:
+        execution, _ = resolve_fit(execution, len(split.train), features.shape[1])
+    detector = ReferenceDetector.fit(features[split.train], features[split.calibration],
+                                     execution=execution, admitted=True)
     std = np.asarray(detector.diagnostics["calibration_std"])
     mu = np.asarray(detector.diagnostics["calibration_mean"])
     n = len(split.calibration)
@@ -238,8 +243,9 @@ def fit_seed(inputs, seed):
             ("holdout_raw", hold_raw), ("holdout_standardized", hold_std), ("paper_scale", paper_scale))},
         "fit_and_scoring_seconds": perf_counter() - started,
     })
+    operational = {**execution.record(), **detector.execution} if execution is not None else None
     return SeedScores(seed, split, cells, test_indices, raw, standardized, hold_raw, hold_std,
-                      paper_scale, diagnostic)
+                      paper_scale, diagnostic, operational)
 
 
 def verify_calibration_draws(inputs, fitted, size, draws):

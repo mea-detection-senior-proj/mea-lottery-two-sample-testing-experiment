@@ -4,7 +4,7 @@
 
 **Blocked by:** 09 (Default Backend Promotion), 10 (Recover Smaller Blocked Datasets).
 
-**Status:** ready-for-agent
+**Status:** paused before MNLI at the researcher’s request
 
 - [ ] Account separately for ME_BERT_mnli_random and ME_BERT_mnli_wiki. Use actual current row/embedding manifests, per-seed benign training counts and current measured resources; historical estimates near 125,668 reference rows imply about 117.66 GiB of raw Float64 distance backing data per seed, excluding selection workspace, results and reserve.
 - [ ] Use preceding bounded and smaller-dataset benchmark results, stage-aware RAM/disk estimates, adaptive block size with validated bounds and a bounded feasibility probe to assess whether exact serial computation can safely proceed. Reserve space for scratch, working state and output; recheck per seed/stage. Do not treat theoretical RAM reduction as proof of practical completion, exhaust the disk or assume sufficient runtime throughput.

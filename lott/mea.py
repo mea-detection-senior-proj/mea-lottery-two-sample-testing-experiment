@@ -23,6 +23,7 @@ from .mea_detector import (
     KNN_K, LOF_K, OFFICIAL_UNWEIGHTED, RDR_NAMES, SCALE_FLOOR,
     ReferenceDetector, UnsupportedDetector, sample_subsets,
 )
+from .mea_execution import EXACT_BLOCKWISE, Execution, add_execution_arguments, admit_run, execution_from_args, resolve_fit
 from .mea_statistics import (
     FPR_TARGET, MEAN_OF_SQUARES, MEAN_OF_SUMS, SQUARED_MEANS, TPR_TARGET, ScorePool,
     passes_target, pooled_components, pooled_decision,
@@ -316,7 +317,7 @@ def freeze_thresholds(hold_pool, weights_by_size, config, seed, diagnostics):
     return frozen
 
 
-def evaluate_seed(embeddings, split, cells, config, seed):
+def evaluate_seed(embeddings, split, cells, config, seed, execution=None):
     """Fit strictly on benign reference partitions before scoring test rows."""
     started = perf_counter()
     timing = {}
@@ -327,7 +328,12 @@ def evaluate_seed(embeddings, split, cells, config, seed):
     fixed_thresholds = {}
     try:
         calibration = embeddings[split.calibration]
-        fitted = ReferenceDetector.fit(embeddings[split.train], calibration)
+        if execution is not None:
+            execution, _ = resolve_fit(execution, len(split.train), embeddings.shape[1])
+        fitted = ReferenceDetector.fit(embeddings[split.train], calibration, execution=execution,
+                                       admitted=execution is not None)
+        if execution is not None:
+            timing["reference_execution"] = {**execution.record(), **fitted.execution}
         diagnostics.update(fitted.diagnostics)
         if len(split.holdout) == 0:
             raise UnsupportedDetector("calibrated decisions require benign reference holdout rows")
@@ -480,23 +486,24 @@ def verify_supplied_plans(rows, plans, config):
     return verified
 
 
-def seed_results(embeddings, plans, config, workers):
+def seed_results(embeddings, plans, config, workers, executions=None):
+    executions = executions or {}
     if workers == 1:
         for seed, (split, cells) in plans.items():
-            yield seed, evaluate_seed(embeddings, split, cells, config, seed)
+            yield seed, evaluate_seed(embeddings, split, cells, config, seed, executions.get(seed))
         return
     with ProcessPoolExecutor(
         max_workers=workers, initializer=torch.set_num_threads, initargs=(torch.get_num_threads(),)
     ) as executor:
         futures = {
-            seed: executor.submit(evaluate_seed, embeddings, split, cells, config, seed)
+            seed: executor.submit(evaluate_seed, embeddings, split, cells, config, seed, executions.get(seed))
             for seed, (split, cells) in plans.items()
         }
         for seed, future in futures.items():
             yield seed, future.result()
 
 
-def run_experiment(rows, embeddings, input_identity, config, output, *, plans=None, workers=1):
+def run_experiment(rows, embeddings, input_identity, config, output, *, plans=None, workers=1, execution=None):
     """Write the frozen plan, evaluate its supported conditions and persist outcomes."""
     started = perf_counter()
     embeddings = np.asarray(embeddings)
@@ -514,6 +521,11 @@ def run_experiment(rows, embeddings, input_identity, config, output, *, plans=No
     preflight = {str(seed): audit_plan(rows, split, cells, config)
                  for seed, (split, cells) in plans.items()}
     output = Path(output)
+    execution = execution or Execution()
+    requested_workers = workers
+    if execution.backend == EXACT_BLOCKWISE:
+        workers = 1
+    executions, admission = admit_run(execution, embeddings, plans, config, output, workers=workers)
     output.mkdir(parents=True, exist_ok=False)
     version_sources = {p.name: sha256(p.read_bytes()).hexdigest()
                        for p in sorted(Path(__file__).parent.glob("*.py"))}
@@ -532,6 +544,9 @@ def run_experiment(rows, embeddings, input_identity, config, output, *, plans=No
                     "seed_workers": workers,
                     "platform": platform.platform(), "source_sha256": version_sources},
         "methods": [asdict(VARIANTS[name]) for name in config.methods],
+        "execution": {"declared": execution.record(), "resolved": admission, "seed_workers": workers,
+                      "requested_seed_workers": requested_workers,
+                      "threads": torch.get_num_threads()},
         "rdr_geometry": {"families": list(RDR_NAMES), "landmarks": 0, "knn_k": KNN_K, "lof_k": LOF_K,
                          "bandwidth": "median pairwise Euclidean distance including diagonal",
                          "covariance_regularizer": 1e-6, "minimum_scale": SCALE_FLOOR},
@@ -581,7 +596,7 @@ def run_experiment(rows, embeddings, input_identity, config, output, *, plans=No
 
     scores, availability, timing = [], [], {}
     for seed, (seed_scores, seed_availability, diagnostics, elapsed) in seed_results(
-        embeddings, plans, config, workers
+        embeddings, plans, config, workers, executions
     ):
         for record in (*seed_scores, *seed_availability):
             record["protocol"] = config.protocol
@@ -633,6 +648,7 @@ def main():
                         help="device for fresh BGE encoding only; LOTTERY scoring stays on CPU")
     parser.add_argument("--threads", type=int, default=4, help="PyTorch CPU threads per seed worker")
     parser.add_argument("--workers", type=int, default=1, help="number of independent seed workers")
+    add_execution_arguments(parser)
     grid = parser.add_mutually_exclusive_group()
     grid.add_argument("--smoke", action="store_true", help="single-seed bounded run on the initial grid")
     grid.add_argument("--expanded", action="store_true", help="reference-only extended query-budget grid")
@@ -642,6 +658,10 @@ def main():
     selection.add_argument("--unrestricted-attacker-pool", action="store_true",
                            help="opt-in expanded evaluation of all retained attacker rows regardless of source group")
     options = parser.parse_args()
+    try:
+        execution = execution_from_args(options)
+    except ValueError as exc:
+        parser.error(str(exc))
     if min(options.threads, options.workers) < 1:
         parser.error("--threads and --workers must be positive")
     if options.full_attacker_pool and (not options.expanded or options.embedding_lock is not None):
@@ -682,7 +702,8 @@ def main():
                             fractions=EXPANDED_FRACTIONS, minimum_one=True)
     else:
         config = Experiment()
-    run_experiment(rows, embeddings, input_identity, config, options.output, workers=options.workers)
+    run_experiment(rows, embeddings, input_identity, config, options.output, workers=options.workers,
+                   execution=execution)
     if options.expanded and not (options.full_attacker_pool or options.unrestricted_attacker_pool):
         from .mea_report import generate_report
 
